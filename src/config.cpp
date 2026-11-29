@@ -200,36 +200,246 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     }
 
     if (argc >= 2 && (str(argv[1]) == "--help" || str(argv[1]) == "-h")) {
+        const str_view invocation = argv[0];
+
+        // Another (argv[2]) argument was supplied; command-specific hel
+        if (argc >= 3) {
+            print_logo();
+            const str_view topic = argv[2];
+
+            if (topic == "-h" || topic == "--help") {
+                std::cout << R"(    -h, --help [OPTION]
+
+    Print an overview of the available options and exit.
+    Pass an option after -h or --help to see its detailed help page.
+
+    Examples
+      )" << invocation << R"( --help
+      )" << invocation << R"( -h --speed
+      )" << invocation << R"( --help --dt
+)";
+            } else if (topic == "-v" || topic == "--version") {
+                std::cout << R"(    -v, --version
+
+    Print the program name and version to stdout output, then exit.
+    Pass this option first to display the version without starting a simulation.
+
+    Example
+      )" << invocation << R"( --version
+)";
+            } else if (topic == "--headless") {
+                std::cout << R"(    --headless
+
+    Run without opening the raylib window. The simulation advances as fast as the machine allows, then prints a final state report to stdout.
+
+    Requires a positive --years value that corresponds to a whole number of --dt steps.
+    Use --csv PATH and --sample-every-seconds SECONDS to save intermediate positions and velocities.
+    --speed is available only in interactive mode.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25
+)";
+            } else if (topic == "--dt") {
+                std::cout << R"(    --dt SECONDS
+
+    Set the fixed Velocity Verlet integration step in simulated seconds.
+    Accepts a positive integer. Default is 900 seconds (15 minutes).
+
+    Smaller steps resolve fast orbital motion more accurately and require more force evaluations for the same simulated duration.
+    Large steps can distort or destabilize orbits, especially those of nearby moons.
+
+    A finite --years duration must correspond to a whole number of steps.
+    --sample-every-seconds must be a positive multiple of this value (--dt).
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25
+)";
+            } else if (topic == "--years") {
+                std::cout << R"(    --years YEARS
+
+    Set the total simulated duration. One simulation year is exactly 365 days (31,536,000 seconds).
+    Fractional years are allowed when the duration corresponds to a whole number of --dt steps, with at least one step.
+
+    In interactive mode, the simulation pauses at the requested duration and the window stays open.
+    The default, -1, allows an unlimited run. Headless mode requires a positive finite duration and exits after printing the final state report.
+
+    Example
+      )" << invocation << R"( --headless --years 0.5 --dt 900
+)";
+            } else if (topic == "--speed") {
+                std::cout << R"(    --speed YEARS_PER_SECOND
+
+    Set the initial target playback rate in simulated years per real second. Accepts a positive finite number or -1 to run without a pacing limit.
+    The desktop default is -1. The browser default is 1.
+
+    The actual playback rate can be lower if the machine cannot compute enough steps per second.
+    --dt still controls the duration of each integration step.
+
+    This option is available only in interactive mode.
+
+    Example
+      )" << invocation << R"( --speed 0.5
+)";
+            } else if (topic == "--csv") {
+                std::cout << R"(    --csv PATH
+
+    Export a time series of positions and velocities to a CSV file.
+    Requires --headless and --sample-every-seconds. Quote a path containing spaces. An existing file at the destination is overwritten.
+
+    Each row starts with the step number and elapsed simulated seconds, followed by x, y, and z position (m) and velocity (m/s) components
+    for each enabled body, in the simulation's J2000 ecliptic frame. The export includes the initial state and the final state.
+
+    By default, samples are held in memory and written at the end of the run.
+    Use --csv-live to write them as the simulation advances.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25 --csv orbit.csv --sample-every-seconds 86400
+)";
+            } else if (topic == "--sample-every-seconds") {
+                std::cout << R"(    --sample-every-seconds SECONDS
+
+    Set the interval between regular CSV samples in simulated seconds. Requires --csv and --headless.
+    The interval must be a positive integer multiple of --dt so every regular sample lands on an integration step.
+
+    The export includes step zero and the final step even when the final step falls between regular samples.
+    (If the final step falls on the regular schedule, it appears only once.)
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25 --csv daily.csv --sample-every-seconds 86400
+)";
+            } else if (topic == "--csv-live") {
+                std::cout << R"(    --csv-live
+
+    Open the CSV file at startup and write and flush each sample as it is recorded.
+    This keeps memory use from growing with the number of samples and lets you inspect the file during the run.
+    Writing and flushing rows during the run can add I/O overhead.
+
+    Requires --headless, --csv PATH, and --sample-every-seconds SECONDS.
+    This option doesn't change the layout or schedule of the buffered CSV export.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25 --csv orbit.csv --sample-every-seconds 86400 --csv-live
+)";
+            } else if (topic == "--j2") {
+                std::cout << R"(    --j2
+
+    Include the leading correction to point-mass gravity due to planetary oblateness.
+    The correction depends on distance and direction relative to the planet's spin axis and can cause orbital precession in nearby moons.
+
+    J2 parameters are (by default) available for Earth, Mars, Jupiter, Saturn, Uranus, and Neptune.
+    With a reduced --interaction-set, the correction applies only to retained pairs. J2 is off by default and is incompatible
+    with --simd and --body-set planet-systems.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 5 --j2
+)";
+            } else if (topic == "--body-set") {
+                std::cout << R"(    --body-set SET
+
+    Choose which catalog bodies are present at startup.
+
+      all             Sun, eight planets, Pluto, and 28 moons (38 bodies, default)
+      planets         Sun and eight planets (9 bodies).
+      dwarf           Sun, eight planets, and Pluto (10 bodies).
+      planet-systems  Sun, eight planets, and Pluto (10 bodies). Each modeled planet or dwarf planet with catalog moons is
+                      replaced by one point mass. Its gravitational parameter (GM) is the sum over the system, and its initial
+                      position and velocity are GM-weighted averages. Hence, individual moon trajectories are unavailable.
+
+    In planets and dwarf, the retained bodies keep their own masses and initial states.
+    Use --disable-body after --body-set to remove specific bodies from the chosen set.
+
+    planet-systems is incompatible with --j2 and with disabling individual moons.
+    --simd and reduced interaction sets require all 38 catalog bodies to be enabled and modelled.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25 --body-set planet-systems
+)";
+            } else if (topic == "--disable-body") {
+                std::cout << R"(    --disable-body NAME
+
+    Remove a catalog body from the initial simulation, including its gravitational interactions.
+    Use its exact, case-sensitive catalog name. Repeat the option to remove multiple bodies.
+
+    If you supply --body-set, place these options after the final --body-set because choosing a set resets which bodies are enabled.
+    This option requires --interaction-set full and is incompatible with --simd.
+
+    Under --body-set planet-systems, you may disable a whole system by naming its parent, such as Jupiter.
+    Its moons are already included in that system's mass and cannot be disabled individually.
+
+    Example
+      )" << invocation << R"( --body-set all --disable-body Moon --disable-body Phobos
+)";
+            } else if (topic == "--interaction-set") {
+                std::cout << R"(    --interaction-set SET
+
+    Choose which pairs exchange gravitational forces. The reduced sets keep all 38 catalog bodies and omit selected pairs in both directions.
+    Planetary system membership follows the catalog. Every set retains all pairs among the Sun, the eight planets, and Pluto.
+
+    Choices and pair counts with all 38 bodies enabled
+
+      full                Keep every pair of enabled bodies (703). Default.
+      no-moon-moon        Omit all pairs between moons (325).
+      same-system-moons   Omit pairs between moons with different catalog parents. Keep all other pairs (387).
+      local-moon-systems  Each moon interacts only with the Sun, its catalog parent, and other moons of that parent (163).
+      parent-sun-only     Each moon interacts only with the Sun and its catalog parent (101).
+
+    Reduced sets require --body-set all and are incompatible with --disable-body and --simd. --j2 can be used on retained pairs.
+
+    Example
+      )" << invocation << R"( --headless --years 1 --dt 25 --interaction-set same-system-moons
+)";
+            } else if (topic == "--simd") {
+                std::cout << R"(    --simd
+    Use the ARM NEON acceleration kernel on supported 64-bit ARM builds. It evaluates full Newtonian point-mass gravity with vector instructions
+    and can reduce runtime. Floating-point rounding and summation order can lead to numerical differences from a run using the scalar kernel.
+
+    Off by default. Requires --body-set all, --interaction-set full, and all 38 catalog bodies enabled.
+    Incompatible with --j2 and --disable-body. Unavailable in the browser build.
+
+    Example
+      )" << invocation << R"(--headless --years 1 --dt 25 --simd
+)";
+            } else {
+                std::cerr << std::format("Error: Unexpected argument for the help page: {}.\n", argv[2]);
+                return 1;
+            }
+
+
+            exit_immediately = true;
+            return 0;
+        }
+
         print_logo();
-        std::cout << "    -v, --version                 Show version                                                                                             [boolean] [default: false]\n";
-        std::cout << "    -h, --help                    Show help                                                                                                [boolean] [default: false]\n";
-        std::cout << "        --headless                Run without raylib window                                                                                [boolean] [default: false]\n";
-        std::cout << "        --dt                      Configure time step                                                                                      [number]  [default: 900]\n";
-        std::cout << "        --years                   Configure total simulation time, -1 for unlimited                                                        [number]  [default: -1]\n";
-        std::cout << "        --speed                   Target simulation speed in years per second, -1 for unlimited                                            [number]  [default: -1, browser: 1]\n";
-        std::cout << "        --csv                     Set CSV path for export of positions                                                                     [string]  [default: none]\n";
-        std::cout << "        --sample-every-seconds    Set the physical sampling interval. Must be a multiple of --dt                                           [number]  [default: none]\n";
-        std::cout << "        --csv-live                Stream CSV rows during simulation instead of writing at the end                                          [boolean] [default: false]\n";
-        std::cout << "        --j2                      Enable planetary oblateness (J2) perturbation on satellites                                              [boolean] [default: false]\n";
-        std::cout << "        --body-set                Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [string]  [default: \"all\"]\n";
-        std::cout << R"(            choices:          ["all", "planets", "dwarf", "planet-systems"])" << '\n';
-        std::cout << "        --disable-body            Disable a certain body; must come after --body-set; can be stacked                                       [string]  [default: none]\n";
-        std::cout << "        --interaction-set         Enable only a subset of all interactions                                                                 [string]  [default: \"full\"]\n";
-        std::cout << R"(            choices:          ["full" (all forces), "no-moon-moon" (no interactions between moons),)" << '\n';
-        std::cout << R"(                              "same-system-moons" (moon-moon interactions only within the same system),)" << '\n';
-        std::cout << R"(                              "local-moon-systems" (moons only interact with the sun and members of their own system),)" << '\n';
-        std::cout << R"(                              "parent-sun-only" (moons interact only with the sun and their parent planet)])" << '\n';
-        std::cout << "        --simd                    Use platform-specific SIMD optimizations\n";
+        std::cout << "    For detailed help on an option, use -h OPTION or --help OPTION.\n"
+            << "    Example: " << invocation << " -h --speed\n\n";
+
+        std::cout << "    -v, --version                                 Show version                                                                                             [default: off]\n";
+        std::cout << "    -h, --help [optional: OPTION (str)]           Show the overview or detailed help for one option                                                        [default: off]\n";
+        std::cout << "        --years [YEARS (number)]                  Configure total simulation time, -1 for unlimited                                                        [default: -1]\n";
+        std::cout << "        --dt [SECONDS (int)]                      Configure time step                                                                                      [default: 900]\n";
+        std::cout << "        --headless                                Run without raylib window                                                                                [default: off]\n";
+        std::cout << "        --speed [YEARS_PER_SECOND (number)]       Target simulation speed in years per second, -1 for unlimited                                            [default: -1, browser: 1]\n";
+        std::cout << "        --sample-every-seconds [SECONDS (int)]    Set the physical sampling interval. Must be a multiple of --dt                                           [default: none]\n";
+        std::cout << "        --csv [PATH (str)]                        Set CSV path for export of positions                                                                     [default: none]\n";
+        std::cout << "        --csv-live                                Stream CSV rows during simulation instead of writing at the end                                          [default: off]\n";
+        std::cout << "        --j2                                      Enable planetary oblateness (J2) perturbation on satellites                                              [default: off]\n";
+        std::cout << "        --body-set [SET (str)]                    Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [default: \"all\"]\n";
+        std::cout << R"(            choices:    ["all", "planets", "dwarf", "planet-systems"])" << '\n';
+        std::cout << "        --disable-body [NAME (str)]               Disable a catalog body, repeatable; Place after --body-set if supplied.                                  [default: none]\n";
+        std::cout << "        --interaction-set [SET (str)]             Enable only a subset of all interactions                                                                 [default: \"full\"]\n";
+        std::cout << R"(            choices:    ["full", "no-moon-moon", "same-system-moons", "local-moon-systems", "parent-sun-only"])" << '\n';
+        std::cout << "        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off]\n";
         exit_immediately = true;
         return 0;
     }
+
     if (argc >= 2 && (str(argv[1]) == "--version" || str(argv[1]) == "-v")) {
         std::cout << "simulation-orbit v1.0.0-aba\n";
         exit_immediately = true;
         return 0;
     }
 
-    bool years_supplied = false;
+    bool limited_years_supplied = false;
     bool speed_supplied = false;
     std::vector<std::size_t> explicitly_disabled_body_indices;
 
@@ -249,7 +459,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
             auto [val, err] = parse_double("--years", i, argc, argv);
             if (err != 0) return err;
             target_total_simulation_time = val;
-            years_supplied = true;
+            if (val != -1) limited_years_supplied = true;
             i++;
         } else if (arg == "--speed") {
             auto [val, err] = parse_double("--speed", i, argc, argv);
@@ -351,12 +561,12 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         return 1;
     }
 
-    if (years_supplied && (!std::isfinite(target_total_simulation_time) || target_total_simulation_time <= 0.0)) {
-        std::cerr << "Error: --years must be a finite number greater than zero.\n";
+    if (limited_years_supplied && (!std::isfinite(target_total_simulation_time) || (target_total_simulation_time <= 0.0))) {
+        std::cerr << "Error: --years must be a finite number greater than zero (or -1).\n";
         return 1;
     }
 
-    if (headless && !years_supplied) {
+    if (headless && !limited_years_supplied) {
         std::cerr << "Error: --headless requires --years.\n";
         return 1;
     }
@@ -432,7 +642,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     }
 
     target_steps = std::nullopt;
-    if (years_supplied) {
+    if (limited_years_supplied) {
         const double requested_steps = target_total_simulation_time * config::SECONDS_PER_YEAR / time_step;
         const double rounded_steps = std::round(requested_steps);
         const double integer_tolerance = 8.0 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(requested_steps));
@@ -467,11 +677,6 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     enabled_celestial_bodies = 0;
     for (bool i : celestial_bodies.enabled) {
         if (i) enabled_celestial_bodies++;
-    }
-
-    if (enabled_celestial_bodies == 0) {
-        std::cerr << "Error: At least one celestial body must remain enabled.\n";
-        return 1;
     }
 
     // TODO: Implement SIMD for --j2, --interaction-set != full, --body-set != full

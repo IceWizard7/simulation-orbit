@@ -130,6 +130,8 @@ namespace {
         if (!body || !body->color || !body->rendering_visible) return;
 
         const Vector3 world = to_world(body->relative_position, render_origin);
+        if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) return; // Overflowed/NaN state: No label
+
         // GetWorldToScreen doesn't clip points behind the camera
         // it can project them to a wrong on-screen spot, so skip those segments
         if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) return;
@@ -472,8 +474,9 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
         if (!body || !body->rendering_visible) continue;
 
         const Vector3 world = to_world(body->relative_position, render_origin);
+        if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) continue; // Overflowed/NaN state: Not clickable
 
-        // Behind the camera → GetWorldToScreen would give a bogus spot, so skip
+        // Behind the camera -> GetWorldToScreen would give a bogus spot, so skip
         if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) continue;
 
         const auto [sx, sy] = GetWorldToScreen(world, cam);
@@ -485,6 +488,7 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
         const auto [ex, ey] = GetWorldToScreen(edge, cam);
         const float radius_px = std::hypot(ex - sx, ey - sy); // sphere radius in pixels
         const float hit_radius = std::max(radius_px, ui_config::MIN_CLICK_RADIUS_PX_3D);
+        if (!std::isfinite(hit_radius)) continue; // Overflowed/NaN state: Not clickable
 
         if (dx * dx + dy * dy > hit_radius * hit_radius) continue;
 
@@ -576,18 +580,17 @@ void ui_helpers::fit_camera_to_planetary_system_3d(const std::shared_ptr<const R
 }
 
 Camera3D ui_helpers::make_camera_3d() {
-    Camera3D c{};
-    c.target = {0.0f, 0.0f, 0.0f};
-    c.up = {0, 1, 0};
-    c.fovy = ui_config::CAMERA_FOVY;
-    c.projection = CAMERA_PERSPECTIVE; // alternative: CAMERA_ORTHOGRAPHIC
-    c.position = {
-        ui_config::cam_distance * cosf(ui_config::cam_elevation) * cosf(ui_config::cam_azimuth),
-        ui_config::cam_distance * sinf(ui_config::cam_elevation),
-        ui_config::cam_distance * cosf(ui_config::cam_elevation) * sinf(ui_config::cam_azimuth)
+    return {
+        .position = {
+            .x = ui_config::cam_distance * cosf(ui_config::cam_elevation) * cosf(ui_config::cam_azimuth),
+            .y = ui_config::cam_distance * sinf(ui_config::cam_elevation),
+            .z = ui_config::cam_distance * cosf(ui_config::cam_elevation) * sinf(ui_config::cam_azimuth)
+        },
+        .target     = {.x = 0.0f, .y = 0.0f, .z = 0.0f},
+        .up         = {.x = 0, .y = 1, .z = 0},
+        .fovy       = ui_config::CAMERA_FOVY,
+        .projection = CAMERA_PERSPECTIVE // alternative: CAMERA_ORTHOGRAPHIC
     };
-
-    return c;
 }
 
 // Cursor point on the horizontal plane z = plane_z (snapshot-relative meters); std::nullopt if grazing/behind

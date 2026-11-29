@@ -130,6 +130,7 @@ namespace {
         double last_tap_time = -1.0; // Release time of the last short, still tap; -1 = none
         Vector2 last_tap_px{};
         Vector2 press_px{};
+        bool press_consumed = false; // This press completed a double tap; Its release must not arm another
     };
 
     DoubleTap double_tap;
@@ -155,15 +156,17 @@ namespace {
             const bool second = double_tap.last_tap_time >= 0.0
                                 && GetTime() - double_tap.last_tap_time <= DOUBLE_TAP_SECONDS
                                 && distance_px(pointer, double_tap.last_tap_px) <= DOUBLE_TAP_SLOP_PX;
+            double_tap.press_consumed = second;
             if (second) double_tap.last_tap_time = -1.0; // A third tap starts over
             return second;
         }
 
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-            // Only a still tap counts; the release of a pan does not
-            const bool tap = distance_px(pointer, double_tap.press_px) <= DOUBLE_TAP_SLOP_PX;
+            // Only a still tap counts; The release of a pan or of a completed double tap does not
+            const bool tap = !double_tap.press_consumed && distance_px(pointer, double_tap.press_px) <= DOUBLE_TAP_SLOP_PX;
             double_tap.last_tap_time = tap ? GetTime() : -1.0;
             double_tap.last_tap_px = pointer;
+            double_tap.press_consumed = false;
         }
 
         return false;

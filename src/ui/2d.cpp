@@ -413,6 +413,7 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const std::shared_p
         if (!body || !body->rendering_visible) continue;
 
         const auto [sx, sy] = to_raylib(body->relative_position, ui_config::get_2d_offset(snap));
+        if (!std::isfinite(sx) || !std::isfinite(sy)) continue; // Overflowed/NaN state: Not clickable
         const float dx = mx - sx;
         const float dy = my - sy;
         const float dist_sq = dx * dx + dy * dy;

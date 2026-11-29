@@ -201,6 +201,7 @@ namespace {
             };
 
             if (cmd.i >= NUM_CELESTIAL_BODIES) return;
+            if (!simulation::celestial_bodies.enabled[cmd.i]) return;
 
             if (cmd.reference_index) {
                 if (*cmd.reference_index >= NUM_CELESTIAL_BODIES || *cmd.reference_index == cmd.i || !simulation::celestial_bodies.enabled[*cmd.reference_index]) {
