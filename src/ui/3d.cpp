@@ -401,14 +401,14 @@ namespace {
                            to_world(host + conic->samples[i].position, origin), line);
             }
         }
-        // Arrow: Same scale as in 2D (circular speed <=> arrow length = distance)
-        DrawLine3D(world, to_world(ghost->relative_position + draft.velocity * placement_tau(*snap), origin),
-                   *ghost->color);
 
-        // Direction arrow: 3 radii long, built in meters, then converted (to_world handles the axis mapping)
+        // Arrow; Same scale as in 2D: Circular speed gives an arrow as long as the orbital radius
         if (const double speed = draft.velocity.length(); speed > 0.0 && std::isfinite(speed)) {
-            DrawLine3D(world, to_world(ghost->relative_position + draft.velocity * placement_tau(*snap), origin),
-                       *ghost->color);
+            const Vector3 tip = to_world(ghost->relative_position + draft.velocity * placement_tau(*snap), origin);
+            if (std::isfinite(world.x) && std::isfinite(world.y) && std::isfinite(world.z) &&
+                std::isfinite(tip.x) && std::isfinite(tip.y) && std::isfinite(tip.z)) {
+                DrawLine3D(world, tip, *ghost->color);
+            }
         }
     }
 }
