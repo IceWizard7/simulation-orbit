@@ -6,15 +6,15 @@
 #include <rlImGui.h>
 #include <thread>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
-
 #include "config.hpp"
 #include "force_pairs.hpp"
 #include "planet_visual.hpp"
 #include "simulation.hpp"
 #include "ui.hpp"
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace {
     std::jthread start_simulation_thread() {

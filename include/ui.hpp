@@ -16,16 +16,16 @@
 #include <variant>
 #include <vector>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
-
 #include "config.hpp"   // IWYU pragma: export
 #include "hierarchy.hpp"
 #include "orbital_elements.hpp"
 #include "planet_visual.hpp"
 #include "utils.hpp"    // IWYU pragma: export
 #include "vectors.hpp"  // IWYU pragma: export
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 namespace ui_data {
     struct DiagnosticsBaseline {

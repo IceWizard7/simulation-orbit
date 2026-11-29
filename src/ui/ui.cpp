@@ -10,13 +10,12 @@
 #include <raylib.h>
 #include <rlImGui.h>
 
+#include "screen_utils.hpp"
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <imgui_internal.h>
 #endif
-
-
-#include "screen_utils.hpp"
 
 namespace {
 #ifdef __EMSCRIPTEN__

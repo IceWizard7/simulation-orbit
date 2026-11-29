@@ -142,19 +142,24 @@ if(EMSCRIPTEN)
             "-sMAX_WEBGL_VERSION=2"
 
             "SHELL:--shell-file ${PROJECT_SOURCE_DIR}/web/shell.html"
-            "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources@/resources"
+            "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/JetBrainsMono-Regular.ttf@/resources/JetBrainsMono-Regular.ttf"
 
             "-sALLOW_MEMORY_GROWTH=1"
             "-sINITIAL_MEMORY=256MB"
             "-sMAXIMUM_MEMORY=4GB"
 
             "-sPTHREAD_POOL_SIZE=2"
+            "-sFETCH=1"
     )
 
     add_custom_command(TARGET simulation-orbit POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${PROJECT_SOURCE_DIR}/web/coi-serviceworker.min.js"
             "$<TARGET_FILE_DIR:simulation-orbit>"
+            # Textures are fetched at runtime (only the font is preloaded), so serve them next to the page
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${PROJECT_SOURCE_DIR}/resources"
+            "$<TARGET_FILE_DIR:simulation-orbit>/resources"
     )
 endif()
 

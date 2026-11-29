@@ -10,12 +10,18 @@
 #include <raylib.h>
 #include <string>
 #include <system_error>
-#include <utility>
 #include <vector>
 
 #include "planet_visual.hpp"
 #include "simulation.hpp"
 #include "ui.hpp"
+
+#ifdef __EMSCRIPTEN__
+#include <cstring>
+#include <emscripten/fetch.h>
+#include <fstream>
+#include <utility>
+#endif
 
 // Startup resource loading: Textures are decoded (CPU, no GL) on decode threads and uploaded on the
 // renderer thread, which owns the GL context, while a progress screen keeps the window responsive
@@ -46,7 +52,36 @@ namespace {
         std::uintmax_t bytes = 0; // progress weight: decode time ~ file size
         std::future<Image> decoded;
         bool done = false;
+
+#ifdef __EMSCRIPTEN__
+        emscripten_fetch_t* fetch = nullptr;
+        std::uintmax_t downloaded = 0;
+        bool size_known = false; // Bytes holds Content-Length (or the fallback 1)
+        bool fetched = false; // Success or failure: Decode may start
+#endif
     };
+
+#ifdef __EMSCRIPTEN__
+    void on_fetch_progress(emscripten_fetch_t* fetch) {
+        auto& job = *static_cast<LoadJob*>(fetch->userData);
+        if (fetch->totalBytes > 0) job.bytes = fetch->totalBytes;
+        job.size_known = true;
+        job.downloaded = fetch->dataOffset + fetch->numBytes;
+    }
+
+    // Success and error: No file in MEMFS -> LoadImage fails -> body stays untextured
+    void on_fetch_done(emscripten_fetch_t* fetch) {
+        auto& job = *static_cast<LoadJob*>(fetch->userData);
+        if (fetch->status == 200 && fetch->numBytes > 0) {
+            std::ofstream(job.path, std::ios::binary).write(fetch->data, static_cast<std::streamsize>(fetch->numBytes));
+            job.bytes = fetch->numBytes;
+        }
+        job.downloaded = job.bytes;
+        job.size_known = job.fetched = true;
+        emscripten_fetch_close(fetch);
+        job.fetch = nullptr;
+    }
+#endif
 
     std::vector<LoadJob> make_load_jobs() {
         std::vector<LoadJob> jobs;
@@ -113,7 +148,7 @@ namespace {
         }
 
         const int percent = static_cast<int>(std::lround(std::clamp(progress, 0.0f, 1.0f) * 100.0f));
-        draw_centered_text(font, "Decoding textures... " + std::to_string(percent) + " %", center_y + 30.0f, 18.0f, {200, 200, 200, 255});
+        draw_centered_text(font, "Loading textures... " + std::to_string(percent) + " %", center_y + 30.0f, 18.0f, {200, 200, 200, 255});
         draw_centered_text(font, last_loaded, center_y + 54.0f, 14.0f, {120, 120, 120, 255});
     }
 
@@ -129,7 +164,21 @@ namespace {
         str last_loaded = "Preparing";
 
         StartupLoader() {
+#ifdef __EMSCRIPTEN__
+            for (LoadJob& job : jobs) {
+                emscripten_fetch_attr_t attr;
+                emscripten_fetch_attr_init(&attr);
+                std::strcpy(attr.requestMethod, "GET");
+                attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY;
+                attr.onprogress = on_fetch_progress;
+                attr.onsuccess = on_fetch_done;
+                attr.onerror = on_fetch_done;
+                attr.userData = &job;
+                job.fetch = emscripten_fetch(&attr, job.path.c_str()); // Relative URL = next to index.html
+            }
+#else
             for (const LoadJob& job : jobs) total_bytes += job.bytes;
+#endif
 
             // Load at the DPI-scaled pixel size and draw at the logical size, otherwise text is blurry on Retina displays
             const float dpi_scale = std::max(1.0f, GetWindowScaleDPI().y);
@@ -149,8 +198,17 @@ namespace {
             constexpr std::size_t MAX_IN_FLIGHT = 3;
 #endif
 
-            while (in_flight < MAX_IN_FLIGHT && next_to_start < jobs.size()) {
+            while (in_flight < MAX_IN_FLIGHT) {
+#ifdef __EMSCRIPTEN__
+                const auto it = std::ranges::find_if(jobs, [](const LoadJob& j) {
+                    return j.fetched && !j.decoded.valid() && !j.done;
+                });
+                if (it == jobs.end()) break;
+                LoadJob& job = *it;
+#else
+                if (next_to_start >= jobs.size()) break;
                 LoadJob& job = jobs[next_to_start++];
+#endif
                 // launch::async: A deferred task would only run at get(), on the renderer thread
                 job.decoded = std::async(std::launch::async, [path = job.path] { return LoadImage(path.c_str()); });
                 in_flight++;
@@ -173,12 +231,22 @@ namespace {
                 break;
             }
 
-            const float progress = static_cast<float>(
-                static_cast<double>(finished_bytes) / static_cast<double>(std::max<std::uintmax_t>(total_bytes, 1))
-            );
+#ifdef __EMSCRIPTEN__
+            std::uintmax_t total = 0;
+            std::uintmax_t downloaded = 0;
+            bool all_known = true;
+            for (const LoadJob& job : jobs) {
+                total += job.bytes;
+                downloaded += job.downloaded;
+                all_known = all_known && job.size_known;
+            }
+            const double progress = all_known ? static_cast<double>(downloaded + finished_bytes) / (2.0 * static_cast<double>(std::max<std::uintmax_t>(total, 1))) : 0.0;
+#else
+            const double progress = static_cast<double>(finished_bytes) / static_cast<double>(std::max<std::uintmax_t>(total_bytes, 1));
+#endif
 
             BeginDrawing(); // EndDrawing() polls events: The window stays responsive and closable
-            draw_loading_frame(font, progress, last_loaded);
+            draw_loading_frame(font, static_cast<float>(progress), last_loaded);
             EndDrawing();
 
             return finished == jobs.size();
@@ -186,8 +254,12 @@ namespace {
 
         ~StartupLoader() {
             for (LoadJob& job : jobs) {
+#ifdef __EMSCRIPTEN__
+                if (job.fetch) emscripten_fetch_close(job.fetch);
+#endif
                 if (job.decoded.valid()) UnloadImage(job.decoded.get());
             }
+
             if (own_font) UnloadFont(font);
         }
     };
@@ -239,7 +311,7 @@ std::optional<std::size_t> ui_helpers::register_custom_texture_file(const str& p
     UnloadImage(image);
 #else
     // launch::async: Deferred would decode on the renderer thread at get()
-    pending_textures.push_back({id, std::async(std::launch::async, decode_texture, path)});
+    pending_textures.push_back({.id = id, .decoded = std::async(std::launch::async, decode_texture, path)});
 #endif
 
     return id;
