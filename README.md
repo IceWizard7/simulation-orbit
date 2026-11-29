@@ -188,33 +188,39 @@ Exports go to `exports/` on desktop and are downloaded in the browser. They are 
 
 ### 2.6 CLI arguments
 
-Illustrated by examples runs, can also be retrieved via `./cmake-build-release/simulation-orbit --help`:
+Full help: `./cmake-build-release/simulation-orbit --help` (or `-h OPTION` for one option).
+
+| Option | Description | Default |
+|---|---|---|
+| `-v`, `--version` | Show version | |
+| `-h`, `--help [OPTION]` | Overview, or detailed help for one option | |
+| `--years N` | Total simulation time, `-1` = unlimited | `-1` |
+| `--dt SECONDS` | Time step | `900` |
+| `--headless` | Run without a window | off |
+| `--speed N` | Target speed in years/second, `-1` = unlimited | `-1` (browser: `1`) |
+| `--csv PATH` | Export positions to CSV (needs `--headless`) | none |
+| `--sample-every-seconds S` | CSV sampling interval, multiple of `--dt` | none |
+| `--csv-live` | Stream CSV rows during the run | off |
+| `--j2` | Planetary oblateness (J2) on satellites | off |
+| `--body-set SET` | `all`, `planets`, `dwarf`, `planet-systems` (barycentric) | `all` |
+| `--disable-body NAME` | Disable a catalog body; repeatable, place after `--body-set` | none |
+| `--interaction-set SET` | `full`, `no-moon-moon`, `same-system-moons`, `local-moon-systems`, `parent-sun-only` | `full` |
+| `--simd` | Platform-specific SIMD kernel | off |
+
+Examples:
+
 ```bash
-# Help & version
-./cmake-build-release/simulation-orbit --version # Show version
-./cmake-build-release/simulation-orbit --help # List more specific help for each CLI argument
+# All 38 celestial bodies, unlimited years, 15 min steps (default)
+./cmake-build-release/simulation-orbit
 
-# Basic commands
-./cmake-build-release/simulation-orbit # Simulate planets + Pluto for infinite years with 15 minute step size (default)
-./cmake-build-release/simulation-orbit --headless --years 20 # Simulate 20 years in headless mode
-./cmake-build-release/simulation-orbit --dt 100 --years 10 # Simulate 10 years with 100 seconds step size
-./cmake-build-release/simulation-orbit --speed 5 # Limit speed to 5 years/second
+# 20 years in headless mode
+./cmake-build-release/simulation-orbit --headless --years 20
 
-# Configure body set
-./cmake-build-release/simulation-orbit --dt 900 --years 100 --j2 --body-set planets # Simulate planets for 100 years with 15 minutes step size, planetary oblateness (J2) enabled
-./cmake-build-release/simulation-orbit --dt 7200 --years 50 --body-set planet-systems # Simulate planet systems using barycentric approximation for 50 years with 2 hours step size 
-./cmake-build-release/simulation-orbit --years 20 --body-set all # Simulate 20 years with all (38) celestial bodies enabled
-./cmake-build-release/simulation-orbit --headless --years 20 --body-set dwarf # Simulate planets + Pluto for 20 years in headless mode
-./cmake-build-release/simulation-orbit --years 2000 --body-set dwarf --disable-body Sun --disable-body Jupiter # Simulate planets + Pluto for 2000 years with Sun & Jupiter explicitly disabled
+# 100 years with J2, planets only
+./cmake-build-release/simulation-orbit --dt 900 --years 100 --j2 --body-set planets
 
-# CSV output
-# Note: --csv, --sample-every-seconds and --csv-live require --headless
-./cmake-build-release/simulation-orbit --headless --csv positions_and_velocities.csv --sample-every-seconds 2592000 --years 100 --dt 3600 # Simulate 100 years with 1 hour step size headlessly; sample positions & velocities every month into positions_and_velocities.csv
-./cmake-build-release/simulation-orbit --headless --csv positions_and_velocities.csv --sample-every-seconds 2592000 --years 100 --dt 3600 --csv-live # Same as previous command; Also stream CSV rows during simulation instead of writing at the end
-
-# SIMD
-./cmake-build-release/simulation-orbit --body-set all --simd  # Enable platform-specific SIMD optimization (only available on some platforms)
-```
+# (Live) CSV export (requires --headless and --sample-every-seconds)
+./cmake-build-release/simulation-orbit --headless --years 1 --csv run.csv --sample-every-seconds 86400 --csv-live
 
 ### 2.7 Running in the browser (Emscripten)
 

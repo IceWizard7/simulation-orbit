@@ -420,7 +420,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         std::cout << "        --headless                                Run without raylib window                                                                                [default: off]\n";
         std::cout << "        --speed [YEARS_PER_SECOND (number)]       Target simulation speed in years per second, -1 for unlimited                                            [default: -1, browser: 1]\n";
         std::cout << "        --sample-every-seconds [SECONDS (int)]    Set the physical sampling interval. Must be a multiple of --dt                                           [default: none]\n";
-        std::cout << "        --csv [PATH (str)]                        Set CSV path for export of positions                                                                     [default: none]\n";
+        std::cout << "        --csv [PATH (str)]                        Set CSV path for export of positions and velocities                                                      [default: none]\n";
         std::cout << "        --csv-live                                Stream CSV rows during simulation instead of writing at the end                                          [default: off]\n";
         std::cout << "        --j2                                      Enable planetary oblateness (J2) perturbation on satellites                                              [default: off]\n";
         std::cout << "        --body-set [SET (str)]                    Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [default: \"all\"]\n";
