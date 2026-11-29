@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <future>
 #include <optional>
@@ -113,11 +114,11 @@ namespace {
     }
 
     void draw_centered_text(const Font& font, const str& text, const float y, const float size, const Color color) {
-        const Vector2 extent = MeasureTextEx(font, text.c_str(), size, 1.0f);
-        DrawTextEx(font, text.c_str(), {(static_cast<float>(GetScreenWidth()) - extent.x) * 0.5f, y}, size, 1.0f, color);
+        const Vector2 extent = MeasureTextEx(font, text.c_str(), size, 0.0f);
+        DrawTextEx(font, text.c_str(), {(static_cast<float>(GetScreenWidth()) - extent.x) * 0.5f, y}, size, 0.0f, color);
     }
 
-    void draw_loading_frame(const Font& font, const float progress, const str& last_loaded) {
+    void draw_loading_frame(const Font& font, const float progress, const str& status_text) {
         // Recomputed every frame: MaximizeWindow() and user resizes change the size during loading
         const auto width = static_cast<float>(GetScreenWidth());
         const auto height = static_cast<float>(GetScreenHeight());
@@ -148,8 +149,8 @@ namespace {
         }
 
         const int percent = static_cast<int>(std::lround(std::clamp(progress, 0.0f, 1.0f) * 100.0f));
-        draw_centered_text(font, "Loading textures... " + std::to_string(percent) + " %", center_y + 30.0f, 18.0f, {200, 200, 200, 255});
-        draw_centered_text(font, last_loaded, center_y + 54.0f, 14.0f, {120, 120, 120, 255});
+        draw_centered_text(font, std::format("Loading textures... {:3}%", percent), center_y + 30.0f, 18.0f, {.r = 200, .g = 200, .b = 200, .a = 255});
+        draw_centered_text(font, status_text, center_y + 54.0f, 14.0f, {.r = 120, .g = 120, .b = 120, .a = 255});
     }
 
     struct StartupLoader {
@@ -161,7 +162,9 @@ namespace {
         std::size_t finished = 0;
         std::uintmax_t total_bytes = 0;
         std::uintmax_t finished_bytes = 0;
-        str last_loaded = "Preparing";
+
+        str shown_decode; // Last decode name, kept on screen briefly so fast decodes stay readable
+        double shown_decode_until = 0.0;
 
         StartupLoader() {
 #ifdef __EMSCRIPTEN__
@@ -189,6 +192,37 @@ namespace {
             } else {
                 font = GetFontDefault();
             }
+        }
+
+        str status_text() {
+            std::size_t downloading = 0;
+            std::vector<str> decoding;
+            for (const LoadJob& job : jobs) {
+                if (job.done) continue;
+#ifdef __EMSCRIPTEN__
+                if (!job.fetched) {
+                    downloading++;
+                    continue;
+                }
+#endif
+                if (job.decoded.valid()) decoding.push_back(std::filesystem::path(job.path).filename().string());
+            }
+
+            str text;
+            if (!decoding.empty()) {
+                shown_decode = "Decoding " + decoding.front();
+                if (decoding.size() > 1) shown_decode += std::format(" (+{})", decoding.size() - 1); // Desktop: up to 3 in flight
+                shown_decode_until = GetTime() + 0.4;
+            }
+
+            if (GetTime() < shown_decode_until) text = shown_decode;
+            else if (downloading > 0) text = "Waiting for download"; // Network-bound: nothing to decode yet
+
+            if (downloading > 0) {
+                if (!text.empty()) text += " | ";
+                text += std::format("{} download{} left", downloading, downloading == 1 ? "" : "s");
+            }
+            return text.empty() ? "Preparing" : text;
         }
 
         bool draw_next_frame() {
@@ -227,7 +261,6 @@ namespace {
                 in_flight--;
                 finished++;
                 finished_bytes += job.bytes;
-                last_loaded = std::filesystem::path(job.path).filename().string();
                 break;
             }
 
@@ -246,7 +279,7 @@ namespace {
 #endif
 
             BeginDrawing(); // EndDrawing() polls events: The window stays responsive and closable
-            draw_loading_frame(font, static_cast<float>(progress), last_loaded);
+            draw_loading_frame(font, static_cast<float>(progress), status_text());
             EndDrawing();
 
             return finished == jobs.size();

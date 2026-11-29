@@ -77,6 +77,10 @@
             box-sizing: border-box;
             text-align: center;
         }
+
+        #status[hidden] {
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -94,18 +98,28 @@
 
 <input id="state-file" type="file" accept=".json,application/json" style="display:none">
 
-<div id="status" data-bytes="__DATA_BYTES__">Loading…</div>
+<div id="status">Starting simulation…</div>
 
 <button id="fullscreen" title="Fullscreen">⛶</button>
 
 <script>
     let startupFailed = false; // Emscripten clears the status right after main() has started
 
+    // A stray "%" in the query (e.g. ?--dt&9%) makes decodeURIComponent throw a URIError;
+    // Keep the raw text then, so the C++ CLI parser reports it like any other bad argument
+    const decodeArg = (arg) => {
+        try {
+            return decodeURIComponent(arg);
+        } catch {
+            return arg;
+        }
+    };
+
     var Module = {
         canvas: document.getElementById("canvas"),
 
         // simulation-orbit.html?--dt&900&--body-set&all -> argv = ["--dt", "900", "--body-set", "all"]
-        arguments: location.search.slice(1).split("&").filter(Boolean).map(decodeURIComponent),
+        arguments: location.search.slice(1).split("&").filter(Boolean).map(decodeArg),
         print: (...args) => console.log(...args),
         printErr: (...args) => {
             const message = args.join(" ");
@@ -121,23 +135,11 @@
             console.error("Simulation aborted:", reason);
         },
 
-        // Emscripten calls this with e.g. "Downloading data... (1234/9000)" and "" when done
+        // Emscripten calls this with "Downloading data... (n/total)", "Running..." and "" once main() runs;
+        // Only "" matters: Real progress (textures) is drawn by the C++ loader on the canvas
         setStatus: (text) => {
             if (startupFailed) return;
-
-            const el = document.getElementById("status");
-            const download = text.match(/^Downloading data\.\.\. \((\d+)\/(\d+)\)/);
-
-            if (download) {
-                // Real size from CI; local builds have no number here and use Emscripten's total
-                const total = Number(el.dataset.bytes) || Number(download[2]);
-                const percent = Math.min(100, Math.floor(100 * download[1] / total));
-                el.textContent = `Loading… ${percent}%`;
-            } else {
-                el.textContent = text;
-            }
-
-            el.hidden = !text;
+            document.getElementById("status").hidden = !text;
         },
     };
 
