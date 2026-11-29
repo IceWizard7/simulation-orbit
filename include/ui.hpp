@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <imgui.h>
 #include <memory>
 #include <mutex>
@@ -18,11 +21,11 @@
 #endif
 
 #include "config.hpp"   // IWYU pragma: export
-#include "utils.hpp"    // IWYU pragma: export
-#include "vectors.hpp"  // IWYU pragma: export
 #include "hierarchy.hpp"
 #include "orbital_elements.hpp"
 #include "planet_visual.hpp"
+#include "utils.hpp"    // IWYU pragma: export
+#include "vectors.hpp"  // IWYU pragma: export
 
 namespace ui_data {
     struct DiagnosticsBaseline {
@@ -128,6 +131,13 @@ namespace ui_data {
         bool clear_texture = false; // Remove (back to color)
     };
 
+    // Computed on the simulation thread from the current state (the snapshot may be several steps old)
+    struct CircularizeCommand {
+        std::size_t i;
+        std::size_t reference_index; // Required: Circular only means something relative to a host
+        bool include_moons = false; // User's wish; The simulation thread checks can_merge itself
+    };
+
     struct CreateBodyCommand {
         std::optional<std::size_t> reference_index;
         Vec3 position{}, velocity{};
@@ -198,6 +208,7 @@ namespace ui_data {
 
     using SimulationCommand = std::variant<
         UpdateBodyCommand,
+        CircularizeCommand,
 
         CaptureCheckpoint,
         RestoreCheckpoint,
@@ -323,18 +334,17 @@ namespace ui_config {
     inline float marker_scale = 1.0f;
 
     inline Vec2 get_2d_offset(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[
-                followed_celestial_body_index])
+        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[followed_celestial_body_index]
+            || !snap->bodies[followed_celestial_body_index]->relative_position.is_finite())
             return view_offset_2d_m;
         const auto& pos = snap->bodies[followed_celestial_body_index]->relative_position;
         return {pos.x + view_offset_2d_m.x, pos.y + view_offset_2d_m.y};
     }
 
     inline Vec3 get_3d_offset(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[
-                followed_celestial_body_index])
+        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[followed_celestial_body_index]
+            || !snap->bodies[followed_celestial_body_index]->relative_position.is_finite())
             return {};
-
         return snap->bodies[followed_celestial_body_index]->relative_position;
     }
 
@@ -374,8 +384,8 @@ namespace ui_config {
             static_cast<float>(config::CUSTOM_BODY_DEFAULT_COLOR.g) / 255.0f,
             static_cast<float>(config::CUSTOM_BODY_DEFAULT_COLOR.b) / 255.0f
         };
-        std::optional<std::size_t> reference_index = 3; // Validated each frame like the inspector does
-        Vec3 position{1e8, 1e8, 1e6}; // m, relative to the reference (absolute if None)
+        std::optional<std::size_t> reference_index = 0; // Validated each frame like the inspector does
+        Vec3 position{1e10, 1e10, 1e6}; // m, relative to the reference (absolute if None)
         Vec3 velocity{}; // m/s, relative to the reference
 
         std::optional<std::size_t> texture_id;

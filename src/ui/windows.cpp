@@ -30,6 +30,17 @@
 #include "ui.hpp"
 
 namespace {
+    const char* circular_issue_text(const CircularOrbitIssue issue) {
+        switch (issue) {
+            case CircularOrbitIssue::coincident: return "Position coincides with the reference";
+            case CircularOrbitIssue::pole_axis: return "Position on the pole axis: direction undefined";
+            case CircularOrbitIssue::non_positive_mu: return "Total mass must be positive and finite";
+            case CircularOrbitIssue::none: break;
+        }
+
+        return "";
+    }
+
     void request_checkpoint_restore(const std::size_t index) {
         ui_data::simulation_command_queue.push(
             ui_data::RestoreCheckpoint{index}
@@ -632,7 +643,37 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                         const bool merged = mergeable && ui_config::orbit_use_system_barycenter;
                         const PointMass system = merged ? system_barycenter(point_masses, snap->hierarchy, i) : self;
                         const double mu = (system.mass + ref.mass) * config::GRAVITATIONAL_CONSTANT;
-                        const auto orbit = orbital_elements(system.position - ref.position, system.velocity - ref.velocity, mu);
+
+                        // Preview only (enabled state, readout); The simulation thread recomputes from the current state
+                        const Vec3 r_rel = system.position - ref.position;
+                        const Vec3 v_rel = system.velocity - ref.velocity;
+                        const CircularOrbit circular = circular_orbit_velocity(r_rel, mu, orbit_pole(r_rel, v_rel));
+
+                        ImGui::BeginDisabled(circular.issue != CircularOrbitIssue::none);
+                        if (ImGui::Button("Circular orbit")) {
+                            ui_data::simulation_command_queue.push(ui_data::CircularizeCommand{
+                                .i = i, .reference_index = *edit.reference_index, .include_moons = merged
+                            });
+                        }
+                        ImGui::EndDisabled();
+
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                            if (circular.issue != CircularOrbitIssue::none) {
+                                ImGui::SetTooltip("%s", circular_issue_text(circular.issue));
+                            } else {
+                                ImGui::SetTooltip(
+                                    "Set the speed to circular around %s, keeping the orbital plane%s",
+                                    snap->bodies[*edit.reference_index]->name.c_str(), merged ? " (moons move along)" : ""
+                                );
+                            }
+                        }
+
+                        if (circular.issue == CircularOrbitIssue::none) {
+                            ImGui::SameLine();
+                            ImGui::TextDisabled("%.3f x circular", v_rel.length() / circular.velocity.length());
+                        }
+
+                        const auto orbit = orbital_elements(r_rel, v_rel, mu);
 
                         if (!orbit) {
                             ImGui::TextDisabled("No orbit (total mass <= 0)");
@@ -737,6 +778,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 ImGui::BeginGroup();
 
+                const bool position_finite = body->relative_position.is_finite();
+                ImGui::BeginDisabled(!position_finite);
+
                 if (!ui_config::view_3d) {
                     if (ImGui::Button(goto_label)) {
                         ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
@@ -744,16 +788,18 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                         cancel_camera_drag();
                     }
 
-                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-                        ImGui::SetTooltip("One-time camera move");
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+                        ImGui::SetTooltip(position_finite ? "One-time camera move" : "Position is not finite");
                     }
 
                     ImGui::SameLine();
                 }
 
+                ImGui::EndDisabled();
+
                 const bool is_center = config::center_celestial_body_index.load() == i;
 
-                ImGui::BeginDisabled(is_center);
+                ImGui::BeginDisabled(is_center || !position_finite);
 
                 if (ImGui::Button(std::format("{}###Follow_StopFollowing", follow_label).c_str())) {
                     if (ui_config::followed_celestial_body_index == i) {
@@ -763,6 +809,10 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                     }
 
                     reset_view_offsets();
+                }
+
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled) && !position_finite) {
+                    ImGui::SetTooltip("Position is not finite");
                 }
 
                 ImGui::EndDisabled();
@@ -1840,10 +1890,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
         ImGui::EndDisabled();
 
         if (c.issue != CircularOrbitIssue::none && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            const char* circular_problem =
-                c.issue == CircularOrbitIssue::coincident ? "Position coincides with the reference" : c.issue == CircularOrbitIssue::pole_axis ? "Position on the pole axis: direction undefined" : c.issue == CircularOrbitIssue::non_positive_mu ? "Total mass must be positive and finite" : "Unreachable";
-
-            ImGui::SetTooltip("%s", circular_problem);
+            ImGui::SetTooltip("%s", circular_issue_text(c.issue));
         }
 
         // Timescale for the velocity arrow (and drag)
@@ -1915,16 +1962,13 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
         }
         if (placing) ImGui::TextDisabled("Click: position · drag: velocity · Esc: cancel");
 
-        // Validation and creation
-        const auto finite = [](const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
-
         // First problem wins; nullptr = the draft can be created
         const auto validation_problem = [&]() -> const char* {
             if (!creation_allowed(*snap)) return "No free slot (or --simd / reduced interaction set)";
             if (is_blank(draft.name)) return "Name is empty";
             if (!std::isfinite(draft.mass)) return "Mass must be finite";
             if (!std::isfinite(draft.radius_m) || draft.radius_m < 0) return "Radius must be finite and >= 0";
-            if (!finite(draft.position) || !finite(draft.velocity)) return "Position and velocity must be finite";
+            if (!draft.position.is_finite() || !draft.velocity.is_finite()) return "Position and velocity must be finite";
             if (reference && draft.position.length() == 0.0) return "Position coincides with the reference";
             return nullptr;
         };

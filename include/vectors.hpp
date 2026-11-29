@@ -28,6 +28,12 @@ public:
     Vec3(const double x, const double y, const double z) : x(x), y(y), z(z) {
     }
 
+    bool operator==(const Vec3&) const = default;
+
+    bool is_finite() const {
+        return std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
+    }
+
     Vec3 operator+(const Vec3& v) const {
         return {x + v.x, y + v.y, z + v.z};
     }

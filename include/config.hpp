@@ -91,6 +91,7 @@ namespace config {
     inline double SCALING = ORIGINAL_SCALING;
     constexpr double MIN_SCALING_M = 1.0;
     constexpr double MAX_SCALING_M = 1e30;
+    constexpr double MIN_RELATIVE_VIEW_SCALE = 1e-10; // => ~1e6 ULPs (gap between neighbouring doubles) across the view
 
     constexpr double WORLD_UNIT_METERS = 1e12;
 

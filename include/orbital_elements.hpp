@@ -40,8 +40,11 @@ struct CircularOrbit {
     CircularOrbitIssue issue = CircularOrbitIssue::none;
 };
 
-// Prograde circular velocity about the ecliptic pole for a body at r_rel (relative to its host)
-CircularOrbit circular_orbit_velocity(const Vec3& r_rel, double mu);
+// Prograde circular velocity about pole (unit vector; default: ecliptic pole of the stored frame)
+CircularOrbit circular_orbit_velocity(const Vec3& r_rel, double mu, const Vec3& pole = Vec3{0.0, 0.0, 1.0});
+
+// Unit normal of the current orbital plane (r x v normalized); ecliptic pole if h = 0 (radial motion or v = 0)
+Vec3 orbit_pole(const Vec3& r_rel, const Vec3& v_rel);
 
 struct ConicSectionSample {
     Vec3 position; // Relative to the host, m

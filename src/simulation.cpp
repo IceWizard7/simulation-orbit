@@ -253,6 +253,48 @@ namespace {
             else if (cmd.texture_id) simulation::celestial_bodies.texture_ids[cmd.i] = cmd.texture_id;
         }
 
+        void apply(const ui_data::CircularizeCommand& cmd) {
+            auto& bodies = simulation::celestial_bodies;
+
+            if (cmd.i >= NUM_CELESTIAL_BODIES || cmd.reference_index >= NUM_CELESTIAL_BODIES || cmd.i == cmd.reference_index) return;
+            if (!bodies.enabled[cmd.i] || !bodies.enabled[cmd.reference_index]) return;
+
+            const auto point_masses = current_point_masses();
+
+            // Body alone, or its system barycenter (moons then get the same Δv, so their orbits around it stay unchanged)
+            PointMass self = *point_masses[cmd.i];
+            std::vector<std::size_t> members;
+
+            if (cmd.include_moons) {
+                const Hierarchy h = compute_hierarchy(point_masses);
+                if (can_merge(h, cmd.i, cmd.reference_index)) {
+                    members = members_of(h, cmd.i);
+                    self = system_barycenter(point_masses, h, cmd.i);
+                }
+            }
+
+            const PointMass& ref = *point_masses[cmd.reference_index];
+            const Vec3 r_rel = self.position - ref.position;
+            const Vec3 v_rel = self.velocity - ref.velocity;
+            const double mu = config::GRAVITATIONAL_CONSTANT * (self.mass + ref.mass);
+
+            const CircularOrbit c = circular_orbit_velocity(r_rel, mu, orbit_pole(r_rel, v_rel));
+            if (c.issue != CircularOrbitIssue::none) return;
+
+            const Vec3 dv = c.velocity - v_rel;
+            if (!std::isfinite(dv.length())) return;
+
+            members.push_back(cmd.i);
+            for (const std::size_t k : members) {
+                bodies.vel_x[k] += dv.x;
+                bodies.vel_y[k] += dv.y;
+                bodies.vel_z[k] += dv.z;
+            }
+
+            bodies_changed = true;
+            physical_edit = true; // No position_jump: Trails stay (like any velocity edit)
+        }
+
         void apply(const ui_data::CaptureCheckpoint&) {
             checkpoints_changed = true;
             simulation::save_checkpoint();
@@ -482,17 +524,21 @@ std::optional<std::size_t> simulation::create_body(const ui_data::CreateBodyComm
     }
 
     // Finite values (zero/negative masses stay allowed, like edits)
-    const auto finite = [](const Vec3& value) {
-        return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-    };
-
     // Finite: position, velocity, mass, physical_radius_m
     // physical_radius_m must be >= 0
-    if (!finite(position) || !finite(velocity) || !std::isfinite(cmd.mass)
+    if (!position.is_finite() || !velocity.is_finite() || !std::isfinite(cmd.mass)
         || !std::isfinite(cmd.physical_radius_m) || cmd.physical_radius_m < 0
         || is_blank(cmd.name)) {
         return std::nullopt;
     }
+
+    const auto coincides = [&](const Vec3& p, const std::size_t self) {
+        for (std::size_t k = 0; k < NUM_CELESTIAL_BODIES; ++k)
+            if (k != self && celestial_bodies.enabled[k] && celestial_bodies.position(k) == p) return true;
+        return false;
+    };
+
+    if (coincides(position, config::NO_BODY_SELECTED)) return std::nullopt;
 
     // Free slot for the new (custom) body
     std::optional<std::size_t> slot;
@@ -1001,7 +1047,7 @@ void simulation::publish_snapshot() {
     for (const auto& checkpoint : checkpoints) {
         const double simulated_seconds = static_cast<double>(checkpoint.steps_simulated) * checkpoint.time_step;
 
-        snap->checkpoints.push_back({checkpoint.id, simulated_seconds, checkpoint.label});
+        snap->checkpoints.push_back({.id = checkpoint.id, .simulated_seconds = simulated_seconds, .label = checkpoint.label});
     }
 
     snap->linear_momentum = calculate_linear_momentum();
@@ -1024,10 +1070,7 @@ void simulation::publish_snapshot() {
         );
 
         snap->barycenter_drift = snap->barycenter - snap->expected_barycenter;
-        const auto finite = [](const Vec3& value) {
-            return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-        };
-        snap->barycenter_valid = finite(snap->barycenter) && finite(snap->expected_barycenter) && finite(snap->barycenter_drift);
+        snap->barycenter_valid = snap->barycenter.is_finite() && snap->expected_barycenter.is_finite() && snap->barycenter_drift.is_finite();
     }
 
     {

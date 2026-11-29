@@ -182,10 +182,7 @@ std::optional<ui_data::RenderSnapshot::Body> ui_helpers::make_create_ghost(const
     if (!position) return std::nullopt;
 
     // Non-finite drafts (ex. "1e400") would project to inf/NaN pixels
-    const auto finite = [](const Vec3& v) {
-        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-    };
-    if (!finite(*position) || !std::isfinite(draft.radius_m)) return std::nullopt;
+    if (!(position->is_finite()) || !std::isfinite(draft.radius_m)) return std::nullopt;
 
     const auto* ref = draft.reference_index && snap.bodies[*draft.reference_index] ? &*snap.bodies[*draft.reference_index] : nullptr;
 

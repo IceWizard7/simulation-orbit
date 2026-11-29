@@ -62,36 +62,44 @@ std::optional<OrbitalElements> orbital_elements(const Vec3& r, const Vec3& v, co
 }
 
 // orbital_elements.cpp
-CircularOrbit circular_orbit_velocity(const Vec3& r_rel, const double mu) {
-    // Model: isolated two-body problem (host M, body m), relative coordinates r = r_body - r_host
+CircularOrbit circular_orbit_velocity(const Vec3& r_rel, const double mu, const Vec3& pole) {
+    // Model: Isolated two-body problem (host M, body m), relative coordinates r = r_body - r_host
     // Definitions:
     // µ = G * (M + m) (reduced two-body problem: r'' = -µ r / |r|^3)
-    // k = (0, 0, 1)   ecliptic pole of the stored J2000 frame
+    // k = pole        unit normal of the wanted orbital plane (default: ecliptic pole (0, 0, 1) of the stored J2000 frame)
     //
     // Circular orbit: gravity supplies exactly the centripetal acceleration
     // |v|^2 / r = µ / r^2  => |v| = sqrt(µ / r)
     //
-    // Direction: perpendicular to r and prograde (counterclockwise seen from +z)
-    // t = k x r = (-r_y, r_x, 0), v = sqrt(µ / r) * t / |t|
-    // If r has a z component, the orbit is inclined; its plane contains r and t
+    // Direction: perpendicular to r and prograde about k (counterclockwise seen from +k)
+    // t = k x r, v = sqrt(µ / r) * t / |t|   (ecliptic pole: t = (-r_y, r_x, 0))
+    // If r is not perpendicular to k, the orbit is tilted against k; its plane contains r and t
     //
     // Degenerate cases:
     // - r = 0: coincident bodies, no orbit
-    // - r parallel to k (r_x = r_y = 0): t = 0, direction undefined
+    // - r parallel to k: t = 0, direction undefined
     // - µ <= 0 (zero/negative test masses are allowed): no circular solution
     //
     // Note: A circular two-body initial state is not a circular N-body orbit;
     // Perturbations (ex. the Sun's tide on an Earth satellite) change it over time
 
     const double r = r_rel.length();
-    const Vec3 t{-r_rel.y, r_rel.x, 0.0};
+    const Vec3 t = pole.cross(r_rel);
     const double t_length = t.length();
 
     if (r == 0.0) return {.issue = CircularOrbitIssue::coincident};
     if (t_length == 0.0) return {.issue = CircularOrbitIssue::pole_axis};
-    if (!(mu > 0.0) || !std::isfinite(mu)) return {.issue = CircularOrbitIssue::non_positive_mu}; // also NaN
+    if (!(mu > 0.0) || !std::isfinite(mu)) return {.issue = CircularOrbitIssue::non_positive_mu}; // Also NaN
 
     return {.velocity = t * (std::sqrt(mu / r) / t_length)};
+}
+
+Vec3 orbit_pole(const Vec3& r_rel, const Vec3& v_rel) {
+    // h_hat = (r x v) / |r x v|: Keeps an existing orbit's plane and sense of rotation (ex. Triton stays retrograde)
+    // h = 0 (radial motion, v = 0) or non-finite: no plane defined -> ecliptic pole
+    const Vec3 h = r_rel.cross(v_rel);
+    const double h_length = h.length();
+    return h_length > 0.0 && std::isfinite(h_length) ? h / h_length : Vec3{0.0, 0.0, 1.0};
 }
 
 std::optional<ConicSectionPath> sample_conic_section(const Vec3& r, const Vec3& v, const double mu, const std::size_t count, const double max_distance) {

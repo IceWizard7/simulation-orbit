@@ -220,6 +220,14 @@ void ui_helpers::UpdateDrawFrame() {
     // Sync indices of bodies
     sync_body_identities(snap);
 
+    // A followed body that became non-finite can't be followed (its Follow button is disabled too): Stop like "Stop following"
+    const std::size_t followed_index = ui_config::followed_celestial_body_index;
+
+    if (snap && followed_index < snap->bodies.size() && snap->bodies[followed_index] && !snap->bodies[followed_index]->relative_position.is_finite()) {
+        ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+        reset_view_offsets();
+    }
+
     // Some keybinds (0-9, KEY_FOLLOW_NONE)
     if (!ImGui::GetIO().WantCaptureKeyboard) {
         std::optional<std::size_t> new_center_i;
@@ -451,7 +459,16 @@ void ui_helpers::UpdateDrawFrame() {
 
             // Zoom changes the visible half-extent; clamped in both directions
             const double target = zoom_in ? config::SCALING / zoom_factor : config::SCALING * zoom_factor;
-            config::SCALING = std::clamp(target, config::MIN_SCALING_M, config::MAX_SCALING_M);
+
+            // The view must stay much wider than one ULP (gap between neighbouring doubles) of the view center
+            // Otherwise pans round away and grid lines snap to the double lattice
+            const Vec2 center = ui_config::get_2d_offset(snap);
+            const double precision_floor = std::max(std::abs(center.x), std::abs(center.y)) * config::MIN_RELATIVE_VIEW_SCALE;
+            const double min_scaling = std::min(
+                std::max(config::MIN_SCALING_M, precision_floor),
+                config::MAX_SCALING_M // Keeps lo <= hi, std::clamp has undefined behavoir otherwise
+            );
+            config::SCALING = std::clamp(target, min_scaling, config::MAX_SCALING_M);
 
             if (anchor_at_mouse) {
                 const Vec2 after = screen_to_meters({mx, my}, ui_config::get_2d_offset(snap));

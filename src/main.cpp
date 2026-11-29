@@ -83,7 +83,7 @@ int main(const int argc, char* argv[]) {
     InitWindow(config::INITIAL_WINDOW_WIDTH, config::INITIAL_WINDOW_HEIGHT, "simulation-orbit");
 
 #ifndef __EMSCRIPTEN__
-    // Desktop only: on the web, raylib clamps innerWidth/innerHeight to this, so the canvas overflows small viewports (phones) and gets cut off
+    // Desktop only:Oon the web, raylib clamps innerWidth/innerHeight to this, so the canvas overflows small viewports (phones) and gets cut off
     SetWindowMinSize(config::MIN_WINDOW_WIDTH, config::MIN_WINDOW_HEIGHT);
 
     // Start filling the screen's usable area (minus menu bar/dock/taskbar); un-maximizing returns to the initial size
@@ -91,6 +91,7 @@ int main(const int argc, char* argv[]) {
 #endif
 
     SetExitKey(KEY_NULL); // So Escape doesn't close the window, but rather dismisses other ImGui UI actions
+
 #ifndef __EMSCRIPTEN__
     SetTargetFPS(config::TARGET_FPS); // Web: requestAnimationFrame paces frames; Raylib's wait would busy-spin the browser thread
 #endif
