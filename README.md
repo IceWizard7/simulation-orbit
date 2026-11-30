@@ -198,9 +198,9 @@ Full help: `./cmake-build-release/simulation-orbit --help` (or `-h OPTION` for o
 | `--dt SECONDS` | Time step | `900` |
 | `--headless` | Run without a window | off |
 | `--speed N` | Target speed in years/second, `-1` = unlimited | `-1` (browser: `1`) |
-| `--csv PATH` | Export positions to CSV (needs `--headless`) | none |
+| `--csv PATH` | Export positions and velocities to CSV (needs `--headless`) | none |
 | `--sample-every-seconds S` | CSV sampling interval, multiple of `--dt` | none |
-| `--csv-live` | Stream CSV rows during the run | off |
+| `--csv-live` | Stream CSV rows during the run (instead of afterwards) | off |
 | `--j2` | Planetary oblateness (J2) on satellites | off |
 | `--body-set SET` | `all`, `planets`, `dwarf`, `planet-systems` (barycentric) | `all` |
 | `--disable-body NAME` | Disable a catalog body; repeatable, place after `--body-set` | none |
@@ -221,6 +221,7 @@ Examples:
 
 # (Live) CSV export (requires --headless and --sample-every-seconds)
 ./cmake-build-release/simulation-orbit --headless --years 1 --csv run.csv --sample-every-seconds 86400 --csv-live
+```
 
 ### 2.7 Running in the browser (Emscripten)
 
