@@ -244,7 +244,7 @@ namespace ui_data {
 
             if (queue.empty()) return std::nullopt;
 
-            const auto cmd = queue.front();
+            std::optional cmd = std::move(queue.front()); // Move out
             queue.pop();
 
             return cmd;
