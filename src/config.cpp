@@ -49,8 +49,6 @@ namespace runtime_config {
 
     // ReSharper disable once CppUseAuto
     InteractionSet interaction_set = InteractionSet::full; // Needs explicit type (like in config.hpp defined)
-
-    std::size_t enabled_celestial_bodies;
 }
 
 const char* runtime_config::body_set_name() {
@@ -325,8 +323,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     The correction depends on distance and direction relative to the planet's spin axis and can cause orbital precession in nearby moons.
 
     J2 parameters are (by default) available for Earth, Mars, Jupiter, Saturn, Uranus, and Neptune.
-    With a reduced --interaction-set, the correction applies only to retained pairs. J2 is off by default and is incompatible
-    with --simd and --body-set planet-systems.
+    With a reduced --interaction-set, the correction applies only to retained pairs. J2 is off by default and is incompatible with --body-set planet-systems.
 
     Example
       )" << invocation << R"( --headless --years 1 --dt 5 --j2
@@ -347,7 +344,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     Use --disable-body to remove specific bodies from the chosen set.
 
     planet-systems is incompatible with --j2 and with disabling individual moons.
-    --simd and reduced interaction sets require all 38 catalog bodies to be enabled and modelled.
+    Reduced interaction sets require all 38 catalog bodies to be enabled and modelled.
 
     Example
       )" << invocation << R"( --headless --years 1 --dt 25 --body-set planet-systems
@@ -358,7 +355,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     Remove a catalog body from the initial simulation, including its gravitational interactions.
     Use its exact, case-sensitive catalog name. Repeat the option to remove multiple bodies.
 
-    This option requires --interaction-set full and is incompatible with --simd.
+    This option requires --interaction-set full.
 
     Under --body-set planet-systems, you may disable a whole system by naming its parent, such as Jupiter.
     Its moons are already included in that system's mass and cannot be disabled individually.
@@ -387,14 +384,26 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
 )";
             } else if (topic == "--simd") {
                 std::cout << R"(    --simd
-    Use the ARM NEON acceleration kernel on supported 64-bit ARM builds. It evaluates full Newtonian point-mass gravity with vector instructions
-    and can reduce runtime. Floating-point rounding and summation order can lead to numerical differences from a run using the scalar kernel.
+    Use a vectorized kernel (ARM NEON on 64-bit ARM, WebAssembly SIMD in the browser).
+    It evaluates full Newtonian point-mass gravity with vector instructions and can reduce runtime.
+    Floating-point rounding and summation order can lead to numerical differences from a run using the scalar kernel.
 
-    Off by default. Requires --body-set all, --interaction-set full, and all 38 catalog bodies enabled.
-    Incompatible with --j2 and --disable-body. Unavailable in the browser build.
+    Requires --interaction-set full.
+    Off by default in native builds. In the browser build it is on by default whenever --interaction-set is full.
+
+    With --j2, the correction is added in a separate scalar pass, so --simd has a smaller speed gain than without --j2.
 
     Example
-      )" << invocation << R"(--headless --years 1 --dt 25 --simd
+      )" << invocation << R"( --headless --years 10 --dt 25 --simd --body-set dwarf --disable-body Earth
+)";
+            } else if (topic == "--no-simd") {
+                std::cout << R"(    --no-simd
+    Use the scalar kernel even where the vectorized kernel is the default (browser build),
+    for example to compare simulation speed. Has no effect in native builds, where --simd is off by default.
+    Cannot be combined with --simd.
+
+    Example
+        simulation-orbit.html?--no-simd
 )";
             } else {
                 std::cerr << std::format("Error: Unexpected argument for the help page: {}.\n", argv[2]);
@@ -425,7 +434,8 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         std::cout << "        --disable-body [NAME (str)]               Disable a catalog body, repeatable                                                                       [default: none]\n";
         std::cout << "        --interaction-set [SET (str)]             Enable only a subset of all interactions                                                                 [default: \"full\"]\n";
         std::cout << R"(            choices:    ["full", "no-moon-moon", "same-system-moons", "local-moon-systems", "parent-sun-only"])" << '\n';
-        std::cout << "        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off]\n";
+        std::cout << "        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off, browser: on]\n";
+        std::cout << "        --no-simd                                 Explicitly disable platform-specific SIMD optimizations (web)                                            [default: off]\n";
         exit_immediately = true;
         return 0;
     }
@@ -436,6 +446,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         return 0;
     }
 
+    bool simd_explicitly_disabled = false;
     bool limited_years_supplied = false;
     bool speed_supplied = false;
     std::vector<std::size_t> explicitly_disabled_body_indices;
@@ -545,10 +556,17 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
             i++;
         } else if (arg == "--simd") {
             use_simd = true;
+        } else if (arg == "--no-simd") {
+            simd_explicitly_disabled = true;
         } else {
-            std::cerr << std::format("Error: Unexpected argument {}.\n", arg);
+            std::cerr << std::format("Error: Unexpected argument '{}'.\n", arg);
             return 1;
         }
+    }
+
+    if (use_simd && simd_explicitly_disabled) {
+        std::cerr << "Error: --simd and --no-simd cannot be combined.\n";
+        return 1;
     }
 
     if (time_step <= 0) {
@@ -679,30 +697,16 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         celestial_bodies.enabled[celestial_body_index] = false;
     }
 
-    enabled_celestial_bodies = 0;
-    for (bool i : celestial_bodies.enabled) {
-        if (i) enabled_celestial_bodies++;
-    }
-
-    // TODO: Implement SIMD for --j2, --interaction-set != full, --body-set != full
+#if SIMULATION_HAS_WASM_SIMD
+    // Browser build: The vectorized kernel is the default whenever the interaction set allows it
+    if (!simd_explicitly_disabled && interaction_set == InteractionSet::full) use_simd = true;
+#endif
 
     if (use_simd) {
-        if (use_j2) {
-            std::cerr << "Error: --simd cannot be combined with --j2; "
-                "the SIMD optimization is not implemented for j2 yet.\n";
-            return 1;
-        }
-
         if (interaction_set != InteractionSet::full) {
             std::cerr << "Error: --simd cannot be combined with a non-full --interaction-set.\n";
             return 1;
         }
-
-        if (enabled_celestial_bodies != NUM_CATALOG_BODIES) {
-            std::cerr << "Error: --simd requires all celestial bodies to be enabled.\n";
-            return 1;
-        }
-
 
 #if !SIMD_PLATFORM_SUPPORTED
         std::cerr << "Error: --simd is not supported yet for this platform.\n";

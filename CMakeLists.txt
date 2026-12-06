@@ -17,8 +17,8 @@ include(FetchContent)
 
 # Emscripten specific definitions
 if(EMSCRIPTEN)
-    add_compile_options(-pthread)
-    add_link_options(-pthread)
+    add_compile_options(-pthread -msimd128)
+    add_link_options(-pthread -msimd128)
 endif()
 
 if(USE_SYSTEM_RAYLIB)

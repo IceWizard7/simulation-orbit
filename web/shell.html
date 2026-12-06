@@ -144,6 +144,23 @@
                 },
             };
 
+            // The build uses WebAssembly SIMD (Chrome/Edge 91+, Firefox 89+, Safari 16.4+)
+            // Without it the module fails to compile, so explain that instead of leaving a dead page
+            // Smallest module containing v128 instructions (i8x16.splat, i8x16.popcnt), from wasm-feature-detect (Apache-2.0)
+            const wasmSimdSupported = typeof WebAssembly === "object" && WebAssembly.validate(new Uint8Array([
+                0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11
+            ]));
+
+            if (!wasmSimdSupported) {
+                startupFailed = true;
+                document.getElementById("status").textContent = "This browser does not support WebAssembly SIMD. Please update it (Chrome/Edge 91+, Firefox 89+, Safari 16.4+).";
+            }
+
+            if (!window.isSecureContext) {
+                startupFailed = true;
+                document.getElementById("status").textContent = "This page needs HTTPS or localhost (required for multithreading).";
+            }
+
             Module.wheelDeltaY = 0;
             Module.canvas.addEventListener("wheel", (e) => {
                 Module.wheelDeltaY += (e.deltaMode === 0) ? e.deltaY : e.deltaY * 33; // lines -> approx. pixels

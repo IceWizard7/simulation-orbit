@@ -17,12 +17,18 @@
 #include "utils.hpp"
 
 #if defined(__aarch64__) && defined(__ARM_NEON)
-#define SIMULATION_HAS_NEON 1
+#define SIMULATION_HAS_NEON_SIMD 1
 #else
-#define SIMULATION_HAS_NEON 0
+#define SIMULATION_HAS_NEON_SIMD 0
 #endif
 
-#define SIMD_PLATFORM_SUPPORTED SIMULATION_HAS_NEON
+#if defined(__wasm_simd128__)
+#define SIMULATION_HAS_WASM_SIMD 1
+#else
+#define SIMULATION_HAS_WASM_SIMD 0
+#endif
+
+#define SIMD_PLATFORM_SUPPORTED (SIMULATION_HAS_NEON_SIMD || SIMULATION_HAS_WASM_SIMD)
 
 namespace ui_data {
     struct RenderSnapshot;
@@ -135,12 +141,6 @@ namespace config {
     inline void unhighlight_planet_info(const std::size_t i) {
         planet_info_display_index[i].store(false);
     }
-
-    enum class SimdBackend {
-        None, Neon
-    };
-
-    inline constexpr SimdBackend SIMD_BACKEND = SIMULATION_HAS_NEON ? SimdBackend::Neon : SimdBackend::None;
 }
 
 namespace runtime_config {
@@ -188,8 +188,6 @@ namespace runtime_config {
     [[nodiscard]] const char* interaction_set_name();
 
     void update_body_set(CelestialBodies& celestial_bodies);
-
-    extern std::size_t enabled_celestial_bodies;
 
     template <typename T>
     struct ParseRes {

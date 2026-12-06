@@ -297,9 +297,9 @@ void ui_helpers::import_state_text(const str_view text, const str& filename) {
         return;
     }
 
-    // Same gate as the simulation thread, so the user sees why nothing happens
-    if (runtime_config::use_simd || runtime_config::interaction_set != runtime_config::InteractionSet::full) {
-        ui_config::import_status = {"Import needs --interaction-set full without --simd", true};
+    // Don't allow non-full interation sets
+    if (runtime_config::interaction_set != runtime_config::InteractionSet::full) {
+        ui_config::import_status = {.text = "Import needs --interaction-set full", .failed = true};
         return;
     }
 

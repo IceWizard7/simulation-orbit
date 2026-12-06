@@ -22,6 +22,7 @@
 #include <vector>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include "celestial_bodies.hpp"
 #include "hierarchy.hpp"
 #include "orbital_elements.hpp"
 #include "planet_visual.hpp"
@@ -101,8 +102,7 @@ namespace {
     bool creation_allowed(const ui_data::RenderSnapshot& snap) {
         const auto custom_slots = std::span(snap.bodies).subspan(NUM_CATALOG_BODIES);
 
-        return !runtime_config::use_simd
-               && runtime_config::interaction_set == runtime_config::InteractionSet::full
+        return runtime_config::interaction_set == runtime_config::InteractionSet::full
                && std::ranges::any_of(custom_slots, [](const auto& body) { return !body.has_value(); });
     }
 
@@ -915,7 +915,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                 ImGui::SameLine();
 
                 // Every body can be deleted, including the last one (empty scenario)
-                const bool can_delete = !runtime_config::use_simd && runtime_config::interaction_set == runtime_config::InteractionSet::full;
+                const bool can_delete = runtime_config::interaction_set == runtime_config::InteractionSet::full;
 
                 ImGui::BeginDisabled(!can_delete);
 
@@ -1960,7 +1960,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
 
         // First problem wins; nullptr = the draft can be created
         const auto validation_problem = [&]() -> const char* {
-            if (!creation_allowed(*snap)) return "No free slot (or --simd / reduced interaction set)";
+            if (!creation_allowed(*snap)) return "No free slot (or reduced interaction set)";
             if (is_blank(draft.name)) return "Name is empty";
             if (!std::isfinite(draft.mass)) return "Mass must be finite";
             if (!std::isfinite(draft.radius_m) || draft.radius_m < 0) return "Radius must be finite and >= 0";
