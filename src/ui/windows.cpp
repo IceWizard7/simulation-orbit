@@ -1330,7 +1330,12 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
                 status_line(ui_config::csv_export_status);
 
                 if (ImGui::MenuItem("Export state (JSON)", nullptr, false, snap != nullptr)) {
-                    export_file(ui_config::json_export_status, std::format("state_step{}.json", snap->step), state_json(*snap), "application/json");
+                    std::optional<str> state = state_json(*snap);
+                    if (state) {
+                        export_file(ui_config::json_export_status, std::format("state_step{}.json", snap->step), *state, "application/json");
+                    } else {
+                        ui_config::json_export_status = {.text = "Export failed: non-finite body state", .failed = true};
+                    }
                 }
 
                 ImGui::SetItemTooltip(
@@ -1878,7 +1883,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
 
 
         // Circular
-        CircularOrbit c = circular_orbit_velocity(
+        const CircularOrbit c = circular_orbit_velocity(
             draft.position,
             reference ? config::GRAVITATIONAL_CONSTANT * (reference->mass + draft.mass) : 0.0
         );
@@ -2024,6 +2029,10 @@ void ui_helpers::draw_scene_context_menu(const std::shared_ptr<const ui_data::Re
         if (const auto i = ui_config::scene_context_menu_body; i && snap->bodies[*i]) {
             if (ImGui::MenuItem(std::format("Create body orbiting {}", snap->bodies[*i]->name).c_str(), nullptr, false, allowed)) {
                 draft.reference_index = *i;
+                draft.velocity = circular_orbit_velocity(
+                    draft.position,
+                    config::GRAVITATIONAL_CONSTANT * (snap->bodies[*i]->mass + draft.mass)
+                ).velocity;
                 ui_config::show_create_body = true;
             }
         }

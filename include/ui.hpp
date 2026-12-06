@@ -386,7 +386,7 @@ namespace ui_config {
         };
         std::optional<std::size_t> reference_index = 0; // Validated each frame like the inspector does
         Vec3 position{1e10, 1e10, 1e6}; // m, relative to the reference (absolute if None)
-        Vec3 velocity{}; // m/s, relative to the reference
+        Vec3 velocity{-1.3e5, 2.4e4, 1}; // m/s, relative to the reference
 
         std::optional<std::size_t> texture_id;
         // TODO: j2, equatorial_radii, pole_axes; also configurable in inspector etc.
@@ -702,7 +702,7 @@ namespace ui_helpers {
     void arm_state_file_picker(bool armed); // Renderer thread, every frame
 #endif
 
-    [[nodiscard]] str state_json(const ui_data::RenderSnapshot& snap); // Schema: simulation-orbit-state v1
+    [[nodiscard]] std::optional<str> state_json(const ui_data::RenderSnapshot& snap); // Schema: simulation-orbit-state v1
 
     // Parses and validates a simulation-orbit-state v1 file; the error string is shown to the user
     [[nodiscard]] std::variant<ui_data::ImportStateCommand, str> parse_state_json(str_view text, const str& filename);

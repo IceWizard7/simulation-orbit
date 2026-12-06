@@ -78,7 +78,7 @@ namespace {
     }
 }
 
-str ui_helpers::state_json(const ui_data::RenderSnapshot& snap) {
+std::optional<str> ui_helpers::state_json(const ui_data::RenderSnapshot& snap) {
     const auto vec3 = [](const Vec3& v) { return ordered_json::array({v.x, v.y, v.z}); };
     const double dt = runtime_config::time_step;
 
@@ -87,6 +87,13 @@ str ui_helpers::state_json(const ui_data::RenderSnapshot& snap) {
     for (std::size_t i = 0; i < snap.bodies.size(); i++) {
         const auto& body = snap.bodies[i];
         if (!body) continue; // Not listed = disabled on import
+
+        if (!body->absolute_position.is_finite() ||
+            !body->velocity.is_finite() ||
+            !std::isfinite(body->physical_radius_m) ||
+            !std::isfinite(body->gravitational_parameter)) {
+            return std::nullopt;
+        }
 
         ordered_json oblateness = nullptr;
         if (body->j2 != 0.0) {
@@ -104,7 +111,6 @@ str ui_helpers::state_json(const ui_data::RenderSnapshot& snap) {
         if (body->texture_id) {
             if (const auto& path = ui_config::body_textures[*body->texture_id].texture_path) texture = *path;
         }
-
 
         bodies.push_back({
             {"catalog_index", i < NUM_CATALOG_BODIES ? ordered_json(i) : ordered_json(nullptr)},
