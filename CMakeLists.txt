@@ -4,6 +4,13 @@ project(simulation-orbit)
 set(CMAKE_CXX_STANDARD 20)
 
 option(USE_SYSTEM_RAYLIB "Use an installed raylib package" OFF)
+option(REPRODUCE_RQ1_ROUNDING "Use the archived RQ1 scalar rounding (Clang only)" OFF)
+if(REPRODUCE_RQ1_ROUNDING)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang)$")
+        message(FATAL_ERROR "REPRODUCE_RQ1_ROUNDING requires Clang.")
+    endif()
+    set_property(SOURCE src/simulation.cpp APPEND PROPERTY COMPILE_DEFINITIONS REPRODUCE_RQ1_ROUNDING)
+endif()
 set(RAYLIB_VERSION 6.0)
 
 include(FetchContent)
@@ -14,7 +21,7 @@ if(EMSCRIPTEN)
     add_link_options(-pthread)
 endif()
 
-if (USE_SYSTEM_RAYLIB)
+if(USE_SYSTEM_RAYLIB)
     find_package(raylib ${RAYLIB_VERSION} CONFIG REQUIRED)
 else()
     FetchContent_Declare(
@@ -174,7 +181,7 @@ target_link_libraries(simulation-orbit PRIVATE
 target_include_directories(simulation-orbit PRIVATE include)
 
 # Required when linking raylib statically on macOS
-if (APPLE AND USE_SYSTEM_RAYLIB)
+if(APPLE AND USE_SYSTEM_RAYLIB)
     target_link_libraries(simulation-orbit PRIVATE
             "-framework IOKit"
             "-framework Cocoa"

@@ -833,13 +833,19 @@ Accelerations simulation::compute_accelerations() {
 
         // Evaluate each Newtonian pair once
         // These accelerations correspond to equal-and-opposite forces because mass is proportional to GM
-        accelerations.x[i] += first_to_second_direction.x * (celestial_bodies.gravitational_masses[j] / distance_squared);
-        accelerations.y[i] += first_to_second_direction.y * (celestial_bodies.gravitational_masses[j] / distance_squared);
-        accelerations.z[i] += first_to_second_direction.z * (celestial_bodies.gravitational_masses[j] / distance_squared);
+        {
+#ifdef REPRODUCE_RQ1_ROUNDING
+            // Before 2f62c06, Vec3 multiplication rounded before accumulation.
+#pragma clang fp contract(off)
+#endif
+            accelerations.x[i] += first_to_second_direction.x * (celestial_bodies.gravitational_masses[j] / distance_squared);
+            accelerations.y[i] += first_to_second_direction.y * (celestial_bodies.gravitational_masses[j] / distance_squared);
+            accelerations.z[i] += first_to_second_direction.z * (celestial_bodies.gravitational_masses[j] / distance_squared);
 
-        accelerations.x[j] -= first_to_second_direction.x * (celestial_bodies.gravitational_masses[i] / distance_squared);
-        accelerations.y[j] -= first_to_second_direction.y * (celestial_bodies.gravitational_masses[i] / distance_squared);
-        accelerations.z[j] -= first_to_second_direction.z * (celestial_bodies.gravitational_masses[i] / distance_squared);
+            accelerations.x[j] -= first_to_second_direction.x * (celestial_bodies.gravitational_masses[i] / distance_squared);
+            accelerations.y[j] -= first_to_second_direction.y * (celestial_bodies.gravitational_masses[i] / distance_squared);
+            accelerations.z[j] -= first_to_second_direction.z * (celestial_bodies.gravitational_masses[i] / distance_squared);
+        }
 
         if (!runtime_config::use_j2) continue;
 
@@ -881,6 +887,10 @@ Accelerations simulation::compute_accelerations() {
 }
 
 void simulation::simulate_step() {
+#ifdef REPRODUCE_RQ1_ROUNDING
+    // Preserve the separate multiply and add roundings of the original Vec3 updates.
+#pragma clang fp contract(off)
+#endif
     if (!accelerations_at_current_positions.has_value()) {
         accelerations_at_current_positions = compute_accelerations();
     }
