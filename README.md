@@ -203,7 +203,7 @@ Full help: `./cmake-build-release/simulation-orbit --help` (or `-h OPTION` for o
 | `--csv-live` | Stream CSV rows during the run (instead of afterwards) | off |
 | `--j2` | Planetary oblateness (J2) on satellites | off |
 | `--body-set SET` | `all`, `planets`, `dwarf`, `planet-systems` (barycentric) | `all` |
-| `--disable-body NAME` | Disable a catalog body; repeatable, place after `--body-set` | none |
+| `--disable-body NAME` | Disable a catalog body; repeatable | none |
 | `--interaction-set SET` | `full`, `no-moon-moon`, `same-system-moons`, `local-moon-systems`, `parent-sun-only` | `full` |
 | `--simd` | Platform-specific SIMD kernel | off |
 

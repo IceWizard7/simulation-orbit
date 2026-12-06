@@ -346,7 +346,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
                       position and velocity are GM-weighted averages. Hence, individual moon trajectories are unavailable.
 
     In planets and dwarf, the retained bodies keep their own masses and initial states.
-    Use --disable-body after --body-set to remove specific bodies from the chosen set.
+    Use --disable-body to remove specific bodies from the chosen set.
 
     planet-systems is incompatible with --j2 and with disabling individual moons.
     --simd and reduced interaction sets require all 38 catalog bodies to be enabled and modelled.
@@ -360,7 +360,6 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     Remove a catalog body from the initial simulation, including its gravitational interactions.
     Use its exact, case-sensitive catalog name. Repeat the option to remove multiple bodies.
 
-    If you supply --body-set, place these options after the final --body-set because choosing a set resets which bodies are enabled.
     This option requires --interaction-set full and is incompatible with --simd.
 
     Under --body-set planet-systems, you may disable a whole system by naming its parent, such as Jupiter.
@@ -425,7 +424,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         std::cout << "        --j2                                      Enable planetary oblateness (J2) perturbation on satellites                                              [default: off]\n";
         std::cout << "        --body-set [SET (str)]                    Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [default: \"all\"]\n";
         std::cout << R"(            choices:    ["all", "planets", "dwarf", "planet-systems"])" << '\n';
-        std::cout << "        --disable-body [NAME (str)]               Disable a catalog body, repeatable; Place after --body-set if supplied.                                  [default: none]\n";
+        std::cout << "        --disable-body [NAME (str)]               Disable a catalog body, repeatable                                                                       [default: none]\n";
         std::cout << "        --interaction-set [SET (str)]             Enable only a subset of all interactions                                                                 [default: \"full\"]\n";
         std::cout << R"(            choices:    ["full", "no-moon-moon", "same-system-moons", "local-moon-systems", "parent-sun-only"])" << '\n';
         std::cout << "        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off]\n";
@@ -484,7 +483,6 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         } else if (arg == "--body-set") {
             auto [val, err] = parse_str("--body-set", i, argc, argv);
             if (err != 0) return err;
-            explicitly_disabled_body_indices.clear();
             if (val == "all") {
                 body_set = BodySet::all;
                 update_body_set(celestial_bodies);
@@ -523,7 +521,6 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
                 return 1;
             }
 
-            celestial_bodies.enabled[*celestial_body_index] = false;
             explicitly_disabled_body_indices.push_back(*celestial_body_index);
 
             i++;
@@ -673,6 +670,16 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     set_time_step_string();
     half_dt_squared = 0.5 * time_step * time_step;
     half_dt = 0.5 * time_step;
+
+    for (const auto celestial_body_index : explicitly_disabled_body_indices) {
+        if (!celestial_bodies.enabled[celestial_body_index]) {
+            std::cerr << std::format(
+                "Warning: --disable-body {} has no effect; The body is already disabled (not part of the selected --body-set, or listed more than once).\n",
+                celestial_bodies.names[celestial_body_index]
+            );
+        }
+        celestial_bodies.enabled[celestial_body_index] = false;
+    }
 
     enabled_celestial_bodies = 0;
     for (bool i : celestial_bodies.enabled) {
