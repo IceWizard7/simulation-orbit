@@ -11,7 +11,7 @@
 #include "utils.hpp"
 
 void force_pairs::initialize_all_pairs(
-    const CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies) {
+    const CelestialBodies& celestial_bodies) {
     // Call after celestial bodies have been enabled / disabled accordingly
 
     all_pairs.clear();

@@ -85,7 +85,7 @@ struct SimulationCheckpoint {
 };
 
 namespace simulation {
-    extern CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES> celestial_bodies;
+    extern CelestialBodies celestial_bodies;
     extern const std::array<PlanetarySystem, 7> planetary_systems;
     inline std::vector<CSVEntry> csv_data;
 
@@ -171,7 +171,7 @@ namespace simulation {
 
     Vec3 calculate_expected_barycenter(const Vec3& baseline_barycenter, const Vec3& initial_linear_momentum,
                                        double total_mass, step_t baseline_steps_simulated);
-    
+
     void reset_diagnostics_baseline();
 
     // Graphs

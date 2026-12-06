@@ -7,13 +7,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <exception>
 #include <filesystem>
 #include <format>
 #include <iostream>
 #include <limits>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -76,7 +74,7 @@ const char* runtime_config::interaction_set_name() {
     return "unknown";
 }
 
-void runtime_config::update_body_set(CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies) {
+void runtime_config::update_body_set(CelestialBodies& celestial_bodies) {
     switch (body_set) {
         case BodySet::all:
             for (std::size_t i = 0; i < NUM_CATALOG_BODIES; i++) {
@@ -150,7 +148,7 @@ runtime_config::ParseRes<str> runtime_config::parse_str(const str& argument_name
     return {argv[i + 1], 0};
 }
 
-void print_logo() {
+static void print_logo() {
     std::cout << R"(
          ██████╗ ██████╗ ██████╗ ██╗████████╗    ███████╗██╗███╗   ███╗██╗   ██╗██╗      █████╗ ████████╗██╗ ██████╗ ███╗   ██╗
         ██╔═══██╗██╔══██╗██╔══██╗██║╚══██╔══╝    ██╔════╝██║████╗ ████║██║   ██║██║     ██╔══██╗╚══██╔══╝██║██╔═══██╗████╗  ██║
@@ -190,7 +188,7 @@ static str shell_quote(const str& argument) {
     return quoted;
 }
 
-int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies) {
+int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies& celestial_bodies) {
     for (int i = 0; i < argc; ++i) {
         if (i > 0) {
             invocation_command += ' ';
@@ -705,7 +703,8 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
             return 1;
         }
 
-#if !defined(__aarch64__) && !defined(__ARM_NEON)
+
+#if !SIMD_PLATFORM_SUPPORTED
         std::cerr << "Error: --simd is not supported yet for this platform.\n";
         return 1;
 #endif

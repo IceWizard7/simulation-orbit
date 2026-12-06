@@ -24,7 +24,7 @@ namespace force_pairs {
 
     inline step_t recorded_accelerations = 0;
 
-    void initialize_all_pairs(const CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies);
+    void initialize_all_pairs(const CelestialBodies& celestial_bodies);
 
     bool is_sun(std::size_t body_index);
 
@@ -32,14 +32,11 @@ namespace force_pairs {
 
     bool is_primary(std::size_t body_index, const std::array<PlanetarySystem, 7>& planetary_systems);
 
-    bool have_same_parent(std::size_t body_index1, std::size_t body_index2,
-                          const std::array<PlanetarySystem, 7>& planetary_systems);
+    bool have_same_parent(std::size_t body_index1, std::size_t body_index2, const std::array<PlanetarySystem, 7>& planetary_systems);
 
-    bool is_parent_moon_pair(std::size_t body_index1, std::size_t body_index2,
-                             const std::array<PlanetarySystem, 7>& planetary_systems);
+    bool is_parent_moon_pair(std::size_t body_index1, std::size_t body_index2, const std::array<PlanetarySystem, 7>& planetary_systems);
 
-    bool belong_to_same_planetary_system(std::size_t body_index1, std::size_t body_index2,
-                                         const std::array<PlanetarySystem, 7>& planetary_systems);
+    bool belong_to_same_planetary_system(std::size_t body_index1, std::size_t body_index2, const std::array<PlanetarySystem, 7>& planetary_systems);
 
     void set_interaction_set(const std::array<PlanetarySystem, 7>& planetary_systems);
 

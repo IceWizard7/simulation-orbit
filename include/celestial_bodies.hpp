@@ -1,10 +1,22 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <raylib.h>
 
 #include "utils.hpp"
 #include "vectors.hpp"
+
+// Only used for config.cpp setup
+inline constexpr std::size_t NUM_CATALOG_BODIES = 38;
+inline constexpr std::size_t NUM_CATALOG_PLANETS = 9; // Sun + 8 planets, indices 0-8
+inline constexpr std::size_t NUM_DWARF_PLANETS = 1; // Amount of dwarf planets
+
+// Increases RAM usage
+inline constexpr std::size_t MAX_CUSTOM_BODIES = 64 - NUM_CATALOG_BODIES;
+inline constexpr std::size_t NUM_CELESTIAL_BODIES = NUM_CATALOG_BODIES + MAX_CUSTOM_BODIES;
 
 struct CelestialBodyInit {
     str name;
@@ -21,7 +33,6 @@ struct CelestialBodyInit {
     Vec3 pole_axis = {};
 };
 
-template <std::size_t NUM_CELESTIAL_BODIES, std::size_t NUM_CATALOG_BODIES>
 struct CelestialBodies {
     // Position
     alignas(16) double pos_x[NUM_CELESTIAL_BODIES]{};
@@ -57,7 +68,7 @@ struct CelestialBodies {
     double equatorial_radii[NUM_CELESTIAL_BODIES]{}; // meters, reference radius for the J2 term
     Vec3 pole_axes[NUM_CELESTIAL_BODIES]{}; // unit spin axis in the simulation's J2000 ecliptic frame
 
-    explicit CelestialBodies(std::array<CelestialBodyInit, NUM_CATALOG_BODIES> bodies);
+    explicit CelestialBodies(const std::array<CelestialBodyInit, NUM_CATALOG_BODIES>& bodies);
 
     [[nodiscard]] Vec3 position(std::size_t i) const;
 
