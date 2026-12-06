@@ -2,9 +2,12 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
+#include "celestial_bodies.hpp"
 #include "config.hpp"
+#include "utils.hpp"
 
 struct PlanetarySystem;
 
@@ -19,7 +22,7 @@ namespace force_pairs {
     inline std::vector<BodyPair> all_pairs = {};
     inline std::vector<BodyPair> active_pairs = {};
 
-    inline std::size_t recorded_accelerations = 0;
+    inline step_t recorded_accelerations = 0;
 
     void initialize_all_pairs(const CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies);
 
@@ -46,7 +49,7 @@ namespace force_pairs {
 
     void record_acceleration_evaluation();
 
-    std::size_t acceleration_evaluation_count();
+    step_t acceleration_evaluation_count();
 
-    std::size_t pair_evaluation_count();
+    std::uint64_t pair_evaluation_count();
 }

@@ -2,11 +2,13 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "celestial_bodies.hpp"
 #include "config.hpp"
 #include "simulation.hpp"
+#include "utils.hpp"
 
 void force_pairs::initialize_all_pairs(
     const CelestialBodies<NUM_CELESTIAL_BODIES, NUM_CATALOG_BODIES>& celestial_bodies) {
@@ -161,10 +163,10 @@ void force_pairs::record_acceleration_evaluation() {
     recorded_accelerations++;
 }
 
-std::size_t force_pairs::acceleration_evaluation_count() {
+step_t force_pairs::acceleration_evaluation_count() {
     return recorded_accelerations;
 }
 
-std::size_t force_pairs::pair_evaluation_count() {
+std::uint64_t force_pairs::pair_evaluation_count() {
     return recorded_accelerations * active_pair_count();
 }
