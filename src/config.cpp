@@ -186,7 +186,7 @@ static str shell_quote(const str& argument) {
     return quoted;
 }
 
-int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies& celestial_bodies) {
+int runtime_config::parse_cli_args(int argc, char* argv[], CelestialBodies& celestial_bodies) {
     for (int i = 0; i < argc; ++i) {
         if (i > 0) {
             invocation_command += ' ';
@@ -195,23 +195,51 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
         invocation_command += shell_quote(argv[i]);
     }
 
+    // --years=5 -> "--years", "5"; Split only at the first '=' of long options, so values may contain '='
+    std::vector<str> normalized_storage;
+    normalized_storage.reserve(static_cast<std::size_t>(argc) * 2);
+
+    for (int i = 0; i < argc; ++i) {
+        const str_view arg = argv[i];
+        const auto eq = arg.find('=');
+
+        if (i > 0 && arg.starts_with("--") && eq != str_view::npos) {
+            normalized_storage.emplace_back(arg.substr(0, eq));
+            normalized_storage.emplace_back(arg.substr(eq + 1));
+        } else {
+            normalized_storage.emplace_back(arg);
+        }
+    }
+
+    // Pointers only after the storage is complete (no reallocation afterwards)
+    std::vector<char*> normalized_argv;
+    for (auto& s : normalized_storage) normalized_argv.push_back(s.data());
+
+    argc = static_cast<int>(normalized_argv.size());
+    argv = normalized_argv.data();
+
     if (argc >= 2 && (str(argv[1]) == "--help" || str(argv[1]) == "-h")) {
         const str_view invocation = argv[0];
 
         // Another (argv[2]) argument was supplied; command-specific hel
         if (argc >= 3) {
             print_logo();
-            const str_view topic = argv[2];
+
+            // "--help dt", "--help=dt" and "?help=dt" work like "--help --dt"; single letters are short options ("-h v" = "-h -v")
+            const str_view raw_topic = argv[2];
+            const str topic = raw_topic.starts_with('-')
+                                  ? str(raw_topic)
+                                  : (raw_topic.size() == 1 ? "-" : "--") + str(raw_topic);
 
             if (topic == "-h" || topic == "--help") {
                 std::cout << R"(    -h, --help [OPTION]
 
     Print an overview of the available options and exit.
-    Pass an option after -h or --help to see its detailed help page.
+    Pass an option after -h or --help to see its detailed help page (with or without the leading dashes, e.g. --help dt).
 
     Examples
       )" << invocation << R"( --help
-      )" << invocation << R"( -h --speed
+      )" << invocation << R"( -h speed
       )" << invocation << R"( --help --dt
 )";
             } else if (topic == "-v" || topic == "--version") {
@@ -403,7 +431,7 @@ int runtime_config::parse_cli_args(const int argc, char* argv[], CelestialBodies
     Cannot be combined with --simd.
 
     Example
-        simulation-orbit.html?--no-simd
+        simulation-orbit.html?no-simd
 )";
             } else {
                 std::cerr << std::format("Error: Unexpected argument for the help page: {}.\n", argv[2]);

@@ -250,14 +250,15 @@ cmake --build build-web --parallel
 emrun build-web/simulation-orbit.html
 ```
 
-CLI arguments are passed as URL query parameters separated by `&` (or after `--` when using `emrun`):
+CLI arguments are passed as URL query parameters: `name=value` for options, just `name` for flags, joined with `&` (or
+after `--` when using `emrun`):
 
 ```bash
 emrun build-web/simulation-orbit.html -- --dt 900 --body-set planets
-# equivalent URL: http://localhost:6931/simulation-orbit.html?--dt&900&--body-set&planets
+# equivalent URL: http://localhost:6931/simulation-orbit.html?dt=900&body-set=planets
 ```
 
-They also work on the live site (ex. https://icewizard7.github.io/simulation-orbit/?--body-set&planets).
+They also work on the live site (e.g. https://icewizard7.github.io/simulation-orbit/?body-set=planets&speed=2).
 
 The browser uses `--simd` by default (disable using `--no-simd`) and needs Chrome/Edge 91+, Firefox 89+ or Safari 16.4+.
 Interactive exports are downloaded; `--headless` and `--csv` only write to Emscripten's in-memory filesystem.

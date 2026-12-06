@@ -106,21 +106,33 @@
         <script>
             let startupFailed = false; // Emscripten clears the status right after main() has started
 
-            // A stray "%" in the query (e.g. ?--dt&9%) makes decodeURIComponent throw a URIError;
-            // Keep the raw text then, so the C++ CLI parser reports it like any other bad argument
-            const decodeArg = (arg) => {
-                try {
-                    return decodeURIComponent(arg);
-                } catch {
-                    return arg;
+            // ?years=1&speed=2&simd -> argv = ["--years", "1", "--speed", "2", "--simd"]
+            // Keys work with or without leading dashes; An empty value is a flag (simd, simd=)
+            // URLSearchParams decodes %xx and "+" and keeps invalid escapes as text, so the C++ parser reports them
+            const queryToArgv = (search) => {
+                const argv = [];
+
+                for (const [key, value] of new URLSearchParams(search)) {
+                    const name = key.replace(/^-+/, "");
+
+                    // "?=5": Pass the raw pair on, so the C++ parser reports it as an unexpected argument
+                    if (!name) {
+                        argv.push(`${key}=${value}`);
+                        continue;
+                    }
+
+                    argv.push(`--${name}`);
+                    if (value !== "") argv.push(value);
                 }
+
+                return argv;
             };
 
             var Module = {
                 canvas: document.getElementById("canvas"),
 
-                // simulation-orbit.html?--dt&900&--body-set&all -> argv = ["--dt", "900", "--body-set", "all"]
-                arguments: location.search.slice(1).split("&").filter(Boolean).map(decodeArg),
+                // simulation-orbit.html?years=1&body-set=planets&simd -> argv = ["--years", "1", "--body-set", "planets", "--simd"]
+                arguments: queryToArgv(location.search),
                 print: (...args) => console.log(...args),
                 printErr: (...args) => {
                     const message = args.join(" ");
