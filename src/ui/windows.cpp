@@ -1707,16 +1707,14 @@ void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::Re
     if (ImGui::Begin("Diagnostics", &ui_config::show_diagnostics, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextDisabled("Stored inertial frame");
 
-        constexpr ImGuiTableFlags flags =
-            ImGuiTableFlags_SizingStretchProp |
-            ImGuiTableFlags_BordersInnerH |
-            ImGuiTableFlags_RowBg |
-            ImGuiTableFlags_NoSavedSettings;
+        constexpr ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchSame |
+                                          ImGuiTableFlags_BordersInnerH |
+                                          ImGuiTableFlags_RowBg |
+                                          ImGuiTableFlags_NoSavedSettings;
 
         // Left-align numbers within their table cells
         const auto number = [](const double value) {
-            const str text = std::isfinite(value) ? std::format("{:.6e}", value) : "N/A";
-
+            const str text = std::isfinite(value) ? std::format("{: .6e}", value) : "N/A";
             ImGui::TextUnformatted(text.c_str());
         };
 
@@ -1750,45 +1748,38 @@ void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::Re
         };
 
         ImGui::Spacing();
-        ImGui::SeparatorText("Energy");
+        ImGui::SeparatorText("Energy (J)");
 
-        const double magnitude = std::abs(snap->total_energy);
-        const double resolution = std::nextafter(
-                                      magnitude,
-                                      std::numeric_limits<double>::infinity()
-                                  ) - magnitude;
-
-        if (ImGui::BeginTable("##diagnostics_energy", 3, flags)) {
-            ImGui::TableSetupColumn("Quantity", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-            ImGui::TableSetupColumn("Value");
-            ImGui::TableSetupColumn("Unit", ImGuiTableColumnFlags_WidthFixed, 40.0f);
+        if (ImGui::BeginTable("##diagnostics_energy", 4, flags)) {
+            ImGui::TableSetupColumn("Quantity", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+            ImGui::TableSetupColumn("Current");
+            ImGui::TableSetupColumn("Baseline");
+            ImGui::TableSetupColumn("Drift");
             ImGui::TableHeadersRow();
 
-            const auto row = [&](const char* label, const double value, const char* tooltip = nullptr) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(label);
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextUnformatted("Total");
+            ImGui::TableSetColumnIndex(1);
+            number(snap->total_energy);
+            ImGui::TableSetColumnIndex(2);
+            number(snap->baseline_energy);
+            ImGui::TableSetColumnIndex(3);
+            number(snap->energy_drift);
 
-                if (tooltip && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-                    ImGui::SetTooltip("%s", tooltip);
-                }
+            ImGui::EndTable();
+        }
 
-                ImGui::TableSetColumnIndex(1);
-                number(value);
-                ImGui::TableSetColumnIndex(2);
-                ImGui::TextDisabled("J");
-            };
+        const double magnitude = std::abs(snap->total_energy);
+        const double resolution = std::nextafter(magnitude, std::numeric_limits<double>::infinity()) - magnitude;
+        const str resolution_text = std::isfinite(resolution) ? std::format("{:.6e} J", resolution) : "N/A";
 
-            row("Total energy", snap->total_energy);
-            row("Baseline", snap->baseline_energy);
-            row("Drift", snap->energy_drift);
-            row(
-                "Resolution (double)", resolution,
+        ImGui::TextDisabled("Resolution (double): %s", resolution_text.c_str());
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+            ImGui::SetTooltip(
                 "Spacing between representable energy values.\n"
                 "Does not estimate accumulated simulation error."
             );
-
-            ImGui::EndTable();
         }
 
         ImGui::Spacing();
