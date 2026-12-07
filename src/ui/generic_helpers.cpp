@@ -304,6 +304,7 @@ const bytes = HEAPU8.slice($0, $0 + $1);
     const std::filesystem::path path = std::filesystem::path("exports") / filename;
     std::ofstream file(path, std::ios::binary);
     file.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+    file.close(); // Flushes the buffer; A failure here sets std::ofstream::failbit
     if (!file) return std::nullopt;
 
     return path.string();
