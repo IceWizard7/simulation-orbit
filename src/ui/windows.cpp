@@ -1043,16 +1043,7 @@ void ui_helpers::draw_toolbar(const ui_data::RenderSnapshot& snap, const bool da
             const double t = static_cast<double>(snap.step) * runtime_config::time_step;
 
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-                ImGui::SetTooltip(
-                    "Local time:  %s\n"
-                    "Simulation:  %s\n\n"
-                    "Simulation time (TDB) is uniform. Local time converts it to UTC\n"
-                    "(leap seconds from 1972, an estimate of Earth's rotation before: +-1 s)\n"
-                    "and then to your time zone. Dates before ~1890 use local mean time.\n"
-                    "TIME counts 365-day years; dates use the real (gregorian) calendar.",
-                    time_units::format_local_time(t).c_str(),
-                    time_units::format_epoch_date(t).c_str()
-                );
+                ImGui::SetTooltip("%s\n\nTIME counts 365-day years.", time_units::format_tdb_epoch(t).c_str());
             }
 
             ImGui::TableSetColumnIndex(1);

@@ -50,8 +50,7 @@ Initial positions and velocities represent:
 
 A project year is defined as exactly 365 days: `1 year = 365 * 86,400 seconds`
 
-This only affects the `TIME` counter. Hover it to see the real calendar date and your local time (including leap years
-and leap seconds).
+Hover over `TIME` in the UI to see the simulated epoch as a Julian Date (JDTDB) and a Gregorian calendar timestamp in TDB.
 
 ### 1.2 Model limitations
 
