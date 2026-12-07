@@ -1929,11 +1929,11 @@ void simulation::print_final_state() {
     std::cout << std::format("SIMD: {}\n", runtime_config::use_simd);
     if (runtime_config::use_simd) {
 #if SIMULATION_HAS_NEON_SIMD
-        std::cout << "SIMD Kernel: NEON";
+        std::cout << "SIMD Kernel: NEON\n";
 #elif SIMULATION_HAS_WASM_SIMD
-        std::cout << "SIMD Kernel: WASM";
+        std::cout << "SIMD Kernel: WASM\n";
 #else
-        std::cout << "SIMD Kernel: Unknown";
+        std::cout << "SIMD Kernel: Unknown\n";
 #endif
     }
 
