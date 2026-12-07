@@ -1298,7 +1298,7 @@ def compare_csv(compare_planetary_systems: bool = False) -> None:
 def repeated_runs() -> None:
     folder_path: pathlib.Path = pathlib.Path(sys.argv[2])
 
-    if not folder_path.is_dir(follow_symlinks=False):
+    if not folder_path.is_dir():
         raise RuntimeError(f"Path is not a folder: {folder_path}")
 
     computations_times: list[float] = []
