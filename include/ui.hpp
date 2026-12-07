@@ -669,6 +669,11 @@ namespace ui_helpers {
 
     void sync_body_identities(const ui_data::RenderSnapshot& snap);
 
+#ifdef __EMSCRIPTEN__
+    // Appends a download link to the #output panel; The user's click is the gesture Safari requires
+    void append_download_link(const str& filename, const str_view contents, const char* mime_type, const str& label);
+#endif
+
     // Desktop: Writes exports/<filename> and returns that path
     // Web: starts a browser download and returns the filename
     // returns std::nullopt if writing failed

@@ -15,6 +15,9 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <atomic>
+#include <format>
+#include <fstream>
 #endif
 
 namespace {
@@ -22,6 +25,18 @@ namespace {
         config::timer.resume();
         simulation::publish_snapshot();
         return std::jthread(simulation::simulate_cpu);
+    }
+
+    // Native: The whole run
+    // Web: The worker part (finalize/print run on the main thread afterward)
+    void simulate_headless() {
+        config::timer.resume();
+
+        while (config::steps_simulated.load() < *runtime_config::target_steps) {
+            simulation::simulate_step();
+        }
+
+        config::timer.pause(); // In the worker, so frame latency doesn't count toward the runtime
     }
 
 #ifdef __EMSCRIPTEN__
@@ -33,12 +48,80 @@ namespace {
             cpu_thread = start_simulation_thread();
         }
     }
+
+    // Terminal-like modes (help, headless): Show the collected stdout instead of the canvas
+    void show_output_panel() {
+        // @formatter:off
+        EM_ASM({ document.getElementById("output").hidden = false; });
+        // @formatter:on
+    }
+
+    std::jthread headless_worker;
+    std::atomic<bool> headless_done = false;
+
+    void show_status(const str& text) {
+        // @formatter:off
+        EM_ASM({
+            if (startupFailed) return; // Keep the first error visible
+            const message = UTF8ToString($0);
+            const status = document.getElementById("status");
+            status.hidden = !message; // "" → hide the box instead of showing it empty
+            status.textContent = message;
+        }, text.c_str());
+        // @formatter:on
+    }
+
+    void offer_headless_csv() {
+        if (!runtime_config::csv_path) return;
+
+        std::ifstream file(*runtime_config::csv_path, std::ios::binary);
+        if (!file) return;
+
+        const str contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        const str name = runtime_config::csv_path->filename().string();
+
+        ui_helpers::append_download_link(name, contents, "text/csv", std::format("Download {}", name));
+    }
+
+    void web_headless_frame() {
+        if (!headless_done.load()) {
+            const auto target = *runtime_config::target_steps;
+            const auto done = config::steps_simulated.load();
+            const int percent = target == 0 ? 100 : static_cast<int>(100.0 * static_cast<double>(done) / static_cast<double>(target));
+
+            show_status(std::format("Simulating headlessly… {} %", percent));
+            return;
+        }
+
+        headless_worker.join();
+        emscripten_cancel_main_loop();
+        show_status(""); // Hides the progress overlay
+
+        // Main thread: stdout order stays deterministic, MEMFS without proxying
+        const bool csv_ok = simulation::finalize_csv_output();
+        simulation::print_final_state();
+        if (csv_ok) offer_headless_csv();
+    }
+
+    void start_web_headless_run() {
+        headless_worker = std::jthread([] {
+            simulate_headless();
+            headless_done.store(true);
+        });
+
+        emscripten_set_main_loop(web_headless_frame, 0, 1);
+    }
 #endif
 }
 
 int main(const int argc, char* argv[]) {
     const int err = runtime_config::parse_cli_args(argc, argv, simulation::celestial_bodies);
     if (err != 0) return err;
+
+#ifdef __EMSCRIPTEN__
+    if (runtime_config::exit_immediately || runtime_config::headless) show_output_panel();
+#endif
+
     if (runtime_config::exit_immediately) return 0;
 
     if (runtime_config::body_set == runtime_config::BodySet::planet_systems) {
@@ -60,16 +143,14 @@ int main(const int argc, char* argv[]) {
     }
 
     if (runtime_config::headless) {
-        config::timer.resume();
-
-        while (config::steps_simulated.load() < *runtime_config::target_steps) {
-            simulation::simulate_step();
-        }
-
-        config::timer.pause();
+#ifdef __EMSCRIPTEN__
+        start_web_headless_run(); // Doesn't return (simulate_infinite_loop = 1)
+#else
+        simulate_headless();
         const bool csv_output_succeeded = simulation::finalize_csv_output();
         simulation::print_final_state();
         return csv_output_succeeded ? 0 : 1;
+#endif
     }
 
     ui_helpers::register_catalog_textures();

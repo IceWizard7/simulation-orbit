@@ -262,6 +262,25 @@ void ui_helpers::sync_body_identities(const ui_data::RenderSnapshot& snap) {
     ui_config::seen_body_ids_initialized = true;
 }
 
+#ifdef __EMSCRIPTEN__
+void ui_helpers::append_download_link(const str& filename, const str_view contents, const char* mime_type, const str& label) {
+    // @formatter:off
+    EM_ASM({
+        const bytes = HEAPU8.slice($0, $0 + $1); // SharedArrayBuffer -> copy (Blob rejects shared views)
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([bytes], {type: UTF8ToString($3)})); // Not revoked: the link stays usable
+        link.download = UTF8ToString($2);
+        link.textContent = UTF8ToString($4);
+
+        const out = document.getElementById("output");
+        out.hidden = false;
+        out.append("\n");
+        out.appendChild(link);
+    }, contents.data(), contents.size(), filename.c_str(), mime_type, label.c_str());
+    // @formatter:on
+}
+#endif
+
 std::optional<str> ui_helpers::save_user_file(const str& filename, const str_view contents, const char* mime_type) {
 #ifdef __EMSCRIPTEN__
     // @formatter:off

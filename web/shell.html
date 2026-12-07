@@ -76,10 +76,32 @@
                 padding: 16px;
                 box-sizing: border-box;
                 text-align: center;
+                z-index: 3; /* Above #output: Headless progress and errors stay visible */
             }
 
             #status[hidden] {
                 display: none;
+            }
+
+            #output {
+                position: fixed;
+                inset: 0;
+                margin: 0;
+                padding: 16px;
+                overflow: auto;
+                z-index: 2;
+                background: #111;
+                color: #ddd;
+                font: 13px/1.4 monospace;
+                white-space: pre-wrap;
+            }
+
+            #output[hidden] {
+                display: none;
+            }
+
+            #output a {
+                color: #6af;
             }
         </style>
     </head>
@@ -100,6 +122,8 @@
         <input id="state-file" type="file" accept=".json,application/json" style="display:none">
 
         <div id="status">Starting simulation…</div>
+
+        <pre id="output" hidden></pre>
 
         <button id="fullscreen" title="Fullscreen">⛶</button>
 
@@ -133,10 +157,17 @@
 
                 // simulation-orbit.html?years=1&body-set=planets&simd -> argv = ["--years", "1", "--body-set", "planets", "--simd"]
                 arguments: queryToArgv(location.search),
-                print: (...args) => console.log(...args),
+                print: (...args) => {
+                    const line = args.join(" ");
+                    console.log(line);
+                    document.getElementById("output").append(line + "\n"); // Always collected; C++ decides whether it is shown
+                },
                 printErr: (...args) => {
                     const message = args.join(" ");
                     console.error(message);
+
+                    const out = document.getElementById("output");
+                    if (!out.hidden) out.append(message + "\n"); // Panel already visible (headless/help): Errors belong in its flow too
 
                     if (message.startsWith("Error:")) {
                         startupFailed = true;
