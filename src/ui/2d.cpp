@@ -2,13 +2,14 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <imgui.h>
-#include <memory>
 #include <raylib.h>
 #include <vector>
 
 #include <optional>
+#include "celestial_bodies.hpp"
 #include "orbital_elements.hpp"
 #include "screen_utils.hpp"
 #include "time_units.hpp"
@@ -39,7 +40,7 @@ namespace {
         }
     }
 
-    void draw_ui_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
+    void draw_ui_2d(const RenderSnapshot& snap) {
         const auto [viewport_width, viewport_height, pixels_per_meter] = get_viewport_2d();
 
         const Vec2 offset = ui_config::get_2d_offset(snap);
@@ -181,16 +182,16 @@ namespace {
         );
     }
 
-    void draw_planets_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
+    void draw_planets_2d(const RenderSnapshot& snap) {
         const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_2d(snap);
 
         // Draw moons first, then planets
         for (const bool draw_moons : {true, false}) {
-            // snap->bodies positions are already relative to the center body (see publish_snapshot)
-            for (std::size_t i = 0; i < snap->bodies.size(); i++) {
-                if (is_moon(*snap, i) != draw_moons) continue;
+            // snap.bodies positions are already relative to the center body (see publish_snapshot)
+            for (std::size_t i = 0; i < snap.bodies.size(); i++) {
+                if (is_moon(snap, i) != draw_moons) continue;
 
-                const auto& body = snap->bodies[i];
+                const auto& body = snap.bodies[i];
                 if (!body || !body->rendering_visible || !body->color) continue;
 
                 const double radius_px = body_radius_pixels_2d(*body);
@@ -200,15 +201,15 @@ namespace {
 
                 DrawCircleV(pos, static_cast<float>(radius_px), *body->color);
 
-                const Vector2 text_pos = {pos.x - 10, pos.y - 10};
+                const Vector2 text_pos = {.x = pos.x - 10, .y = pos.y - 10};
                 if (hovered_body_i && i == *hovered_body_i) {
-                    draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {0, 0, 0, 125});
+                    draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
                 }
             }
         }
     }
 
-    bool clip_segment_2d(Vec3& start, Vec3& end, const std::shared_ptr<const RenderSnapshot>& snap) {
+    bool clip_segment_2d(Vec3& start, Vec3& end, const RenderSnapshot& snap) {
         // 2 simple inside_screen() checks aren't sufficient, example case:
         // start is outside on the left, end is outside on the top, and the line connecting them is partially inside the viewport
         // This is really visible when you zoom in very close into an orbit
@@ -253,7 +254,7 @@ namespace {
         return true;
     }
 
-    void draw_orbits_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
+    void draw_orbits_2d(const RenderSnapshot& snap) {
         ui_config::trail_segments_reduced_2d = 0;
         ui_config::trail_segments_submitted_2d = 0;
 
@@ -262,16 +263,16 @@ namespace {
         const double pixels_per_meter = get_viewport_2d().pixels_per_meter;
 
         struct Cache {
-            std::shared_ptr<const RenderSnapshot> snapshot;
+            std::uint64_t publication = 0;
             double pixels_per_meter = 0.0;
             std::array<std::vector<std::size_t>, NUM_CELESTIAL_BODIES> indices;
         };
 
         static Cache cache;
 
-        // Resizing or zooming can change the projected point spacing.
-        if (cache.snapshot != snap || cache.pixels_per_meter != pixels_per_meter) {
-            cache.snapshot = snap;
+        // Resizing or zooming can change the projected point spacing
+        if (cache.publication != snap.publication || cache.pixels_per_meter != pixels_per_meter) {
+            cache.publication = snap.publication;
             cache.pixels_per_meter = pixels_per_meter;
 
             for (auto& indices : cache.indices) {
@@ -284,12 +285,12 @@ namespace {
         const Vec2 offset = ui_config::get_2d_offset(snap);
 
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; ++i) {
-            const auto& [points, color] = snap->orbits[i];
+            const auto& [points, color] = snap.orbits[i];
 
             // Moon = current hierarchy depth >= 2, not a fixed index range
-            if (!ui_config::draw_moon_orbits && is_moon(*snap, i)) continue;
+            if (!ui_config::draw_moon_orbits && is_moon(snap, i)) continue;
 
-            if (!color || points.size() < 2 || !snap->bodies[i] || !snap->bodies[i]->rendering_visible) continue;
+            if (!color || points.size() < 2 || !snap.bodies[i] || !snap.bodies[i]->rendering_visible) continue;
 
             auto& indices = cache.indices[i];
 
@@ -342,8 +343,8 @@ namespace {
         }
     }
 
-    void draw_create_ghost_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
-        const auto ghost = make_create_ghost(*snap);
+    void draw_create_ghost_2d(const RenderSnapshot& snap) {
+        const auto ghost = make_create_ghost(snap);
         if (!ghost) return;
 
         const Color color = *ghost->color;
@@ -351,8 +352,8 @@ namespace {
         const auto ghost_radius = static_cast<float>(body_radius_pixels_2d(*ghost));
 
         // Two-body trajectory around the reference (instantaneous conic, reference position = now)
-        if (const auto conic = create_ghost_conic_section_path(*snap)) {
-            const Vec3 host = snap->bodies[*ui_config::create_body_draft.reference_index]->relative_position;
+        if (const auto conic = create_ghost_conic_section_path(snap)) {
+            const Vec3 host = snap.bodies[*ui_config::create_body_draft.reference_index]->relative_position;
             const Vec2 offset = ui_config::get_2d_offset(snap);
             const Color line = Fade(color, 0.6f);
 
@@ -370,10 +371,10 @@ namespace {
                 DrawCircleV(p, ghost_radius, ColorAlpha(color, 0.3f));
                 draw_imgui_outlined_text(
                     "+" + time_units::format_duration(tick.time, 2),
-                    {p.x + 5, p.y - 8},
+                    {.x = p.x + 5, .y = p.y - 8},
                     18,
                     color,
-                    {0, 0, 0, 125}
+                    {.r = 0, .g = 0, .b = 0, .a = 125}
                 );
             }
         }
@@ -385,7 +386,7 @@ namespace {
         // Velocity direction + physical length
         const Vec3& v = ui_config::create_body_draft.velocity;
         if (const double speed = std::hypot(v.x, v.y); speed > 0.0 && std::isfinite(speed)) {
-            const Vec3 tip_m = ghost->relative_position + ui_config::create_body_draft.velocity * placement_tau(*snap);
+            const Vec3 tip_m = ghost->relative_position + ui_config::create_body_draft.velocity * placement_tau(snap);
             const Vector2 tip = to_raylib(tip_m, ui_config::get_2d_offset(snap));
             if (const float dx = tip.x - pos.x, dy = tip.y - pos.y; dx * dx + dy * dy > 4.0f) {
                 DrawLineEx(pos, tip, 2.0f, color);
@@ -393,23 +394,20 @@ namespace {
             }
         }
 
-        draw_imgui_outlined_text(ghost->name + " (preview)", {pos.x - 10, pos.y - 10 - ghost_radius}, 18, color,
-                                 {0, 0, 0, 125});
+        draw_imgui_outlined_text(ghost->name + " (preview)", {pos.x - 10, pos.y - 10 - ghost_radius}, 18, color, {.r = 0, .g = 0, .b = 0, .a = 125});
     }
 }
 
 // Shared 2d
 
-std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
-    if (!snap) return std::nullopt;
-
+std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const RenderSnapshot& snap) {
     const auto [mx, my] = GetMousePosition();
 
     std::optional<std::size_t> best;
     float best_dist_sq = 0;
 
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-        const auto& body = snap->bodies[i];
+        const auto& body = snap.bodies[i];
         if (!body || !body->rendering_visible) continue;
 
         const auto [sx, sy] = to_raylib(body->relative_position, ui_config::get_2d_offset(snap));
@@ -427,8 +425,8 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const std::shared_p
         bool prefer_candidate = !best.has_value();
 
         if (best) {
-            const bool candidate_is_moon = is_moon(*snap, i);
-            const bool best_is_moon = is_moon(*snap, *best);
+            const bool candidate_is_moon = is_moon(snap, i);
+            const bool best_is_moon = is_moon(snap, *best);
 
             // If candidate and best aren't the same type (moon vs. not moon)
             if (candidate_is_moon != best_is_moon) {
@@ -450,8 +448,8 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const std::shared_p
     return best;
 }
 
-bool ui_helpers::mouse_on_create_ghost_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
-    const auto ghost = make_create_ghost(*snap);
+bool ui_helpers::mouse_on_create_ghost_2d(const RenderSnapshot& snap) {
+    const auto ghost = make_create_ghost(snap);
     if (!ghost) return false;
 
     const auto [x, y] = to_raylib(ghost->relative_position, ui_config::get_2d_offset(snap));
@@ -462,24 +460,22 @@ bool ui_helpers::mouse_on_create_ghost_2d(const std::shared_ptr<const RenderSnap
     return (mx - x) * (mx - x) + (my - y) * (my - y) <= r * r;
 }
 
-void ui_helpers::draw_2d(const std::shared_ptr<const RenderSnapshot>& snap) {
-    if (snap) {
-        draw_orbits_2d(snap);
-        draw_planets_2d(snap);
-        draw_create_ghost_2d(snap);
+void ui_helpers::draw_2d(const RenderSnapshot& snap) {
+    draw_orbits_2d(snap);
+    draw_planets_2d(snap);
+    draw_create_ghost_2d(snap);
 
-        double screen_width = GetScreenWidth();
-        double screen_height = GetScreenHeight();
+    double screen_width = GetScreenWidth();
+    double screen_height = GetScreenHeight();
 
-        draw_imgui_rectangle({0, 0}, {config::WINDOW_MARGIN, screen_height}, WHITE);
-        draw_imgui_rectangle({0, 0}, {screen_width, config::WINDOW_MARGIN}, WHITE);
-        draw_imgui_rectangle({0, screen_height - config::WINDOW_MARGIN}, {screen_width, screen_height}, WHITE);
-        draw_imgui_rectangle({screen_width - config::WINDOW_MARGIN, 0}, {screen_width, screen_height}, WHITE);
+    draw_imgui_rectangle({0, 0}, {config::WINDOW_MARGIN, screen_height}, WHITE);
+    draw_imgui_rectangle({0, 0}, {screen_width, config::WINDOW_MARGIN}, WHITE);
+    draw_imgui_rectangle({0, screen_height - config::WINDOW_MARGIN}, {screen_width, screen_height}, WHITE);
+    draw_imgui_rectangle({screen_width - config::WINDOW_MARGIN, 0}, {screen_width, screen_height}, WHITE);
 
-        draw_toolbar(snap, false);
-        draw_ui_2d(snap);
-        draw_viewport_borders_2d();
-        draw_legend(snap, false);
-        draw_planet_info(snap, false);
-    }
+    draw_toolbar(snap, false);
+    draw_ui_2d(snap);
+    draw_viewport_borders_2d();
+    draw_legend(snap, false);
+    draw_planet_info(snap, false);
 }

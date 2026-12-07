@@ -21,16 +21,16 @@ namespace {
         switch (tone) {
             case danger:
                 return dark_mode
-                           ? ButtonPalette{{0.62f, 0.16f, 0.16f, 1.0f}, {0.76f, 0.22f, 0.22f, 1.0f}, {0.50f, 0.12f, 0.12f, 1.0f}, white}
-                           : ButtonPalette{{0.80f, 0.22f, 0.22f, 1.0f}, {0.88f, 0.30f, 0.30f, 1.0f}, {0.68f, 0.16f, 0.16f, 1.0f}, white};
+                           ? ButtonPalette{.base = {0.62f, 0.16f, 0.16f, 1.0f}, .hovered = {0.76f, 0.22f, 0.22f, 1.0f}, .active = {0.50f, 0.12f, 0.12f, 1.0f}, .text = white}
+                           : ButtonPalette{.base = {0.80f, 0.22f, 0.22f, 1.0f}, .hovered = {0.88f, 0.30f, 0.30f, 1.0f}, .active = {0.68f, 0.16f, 0.16f, 1.0f}, .text = white};
             case success:
                 return dark_mode
-                           ? ButtonPalette{{0.16f, 0.48f, 0.26f, 1.0f}, {0.22f, 0.60f, 0.33f, 1.0f}, {0.12f, 0.40f, 0.21f, 1.0f}, white}
-                           : ButtonPalette{{0.20f, 0.62f, 0.32f, 1.0f}, {0.27f, 0.70f, 0.39f, 1.0f}, {0.16f, 0.52f, 0.27f, 1.0f}, white};
+                           ? ButtonPalette{.base = {0.16f, 0.48f, 0.26f, 1.0f}, .hovered = {0.22f, 0.60f, 0.33f, 1.0f}, .active = {0.12f, 0.40f, 0.21f, 1.0f}, .text = white}
+                           : ButtonPalette{.base = {0.20f, 0.62f, 0.32f, 1.0f}, .hovered = {0.27f, 0.70f, 0.39f, 1.0f}, .active = {0.16f, 0.52f, 0.27f, 1.0f}, .text = white};
         }
 
         // Unreachable
-        return ButtonPalette{white, white, white, white};
+        return ButtonPalette{.base = white, .hovered = white, .active = white, .text = white};
     }
 }
 

@@ -89,8 +89,9 @@ namespace ui_data {
         bool barycenter_valid = false;
         Hierarchy hierarchy;
 
-        std::size_t center_index = config::NO_BODY_SELECTED;
+        std::size_t center_index = config::NO_BODY;
         step_t step = 0; // Step at which this state was captured (consistent with all body fields)
+        std::uint64_t publication = 0; // Unique per publish_snapshot(); Caches compare this, not addresses
     };
 
     struct EditableDouble {
@@ -114,6 +115,7 @@ namespace ui_data {
 
     struct UpdateBodyCommand {
         std::size_t i;
+        std::uint64_t body_id;
         std::optional<std::size_t> reference_index;
 
         std::optional<double> mass;
@@ -150,6 +152,7 @@ namespace ui_data {
 
     struct DeleteBodyCommand {
         std::size_t i;
+        std::uint64_t body_id;
     };
 
     struct CaptureCheckpoint {
@@ -298,7 +301,7 @@ namespace ui_config {
     inline bool panning_2d = false;
     inline bool panning_3d = false;
     inline Vector2 drag_last_mouse_px{}; // pointer position of the previous drag frame (touch-safe delta)
-    inline std::size_t followed_celestial_body_index = config::NO_BODY_SELECTED;
+    inline std::size_t followed_celestial_body_index = config::NO_BODY;
 
     inline float cam_azimuth = config::DEFAULT_CAM_AZIMUTH; // 0
     inline float cam_elevation = config::DEFAULT_CAM_ELEVATION; // 35° shows 3D immediately
@@ -333,19 +336,19 @@ namespace ui_config {
 
     inline float marker_scale = 1.0f;
 
-    inline Vec2 get_2d_offset(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[followed_celestial_body_index]
-            || !snap->bodies[followed_celestial_body_index]->relative_position.is_finite())
+    inline Vec2 get_2d_offset(const ui_data::RenderSnapshot& snap) {
+        if (followed_celestial_body_index >= snap.bodies.size() || !snap.bodies[followed_celestial_body_index]
+            || !snap.bodies[followed_celestial_body_index]->relative_position.is_finite())
             return view_offset_2d_m;
-        const auto& pos = snap->bodies[followed_celestial_body_index]->relative_position;
+        const auto& pos = snap.bodies[followed_celestial_body_index]->relative_position;
         return {pos.x + view_offset_2d_m.x, pos.y + view_offset_2d_m.y};
     }
 
-    inline Vec3 get_3d_offset(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-        if (!snap || followed_celestial_body_index >= snap->bodies.size() || !snap->bodies[followed_celestial_body_index]
-            || !snap->bodies[followed_celestial_body_index]->relative_position.is_finite())
+    inline Vec3 get_3d_offset(const ui_data::RenderSnapshot& snap) {
+        if (followed_celestial_body_index >= snap.bodies.size() || !snap.bodies[followed_celestial_body_index]
+            || !snap.bodies[followed_celestial_body_index]->relative_position.is_finite())
             return {};
-        return snap->bodies[followed_celestial_body_index]->relative_position;
+        return snap.bodies[followed_celestial_body_index]->relative_position;
     }
 
     constexpr float CAMERA_FOVY = 45.0f;
@@ -425,7 +428,7 @@ namespace ui_config {
 
     // Adding new textures
     inline str texture_error; // Last load error, shown in the window that received the drop
-    inline std::size_t texture_error_source = config::NO_BODY_SELECTED; // NO_BODY_SELECTED for creation panel
+    inline std::size_t texture_error_source = config::NO_BODY; // NO_BODY for creation panel
     inline constexpr auto TEXTURE_FILE_EXTENSIONS = ".png;.jpg;.jpeg;.bmp;.qoi;.gif";
     // Must match raylib's enabled loaders (config.h defaults + SUPPORT_FILEFORMAT_JPG in CMakeLists.txt)
 
@@ -598,32 +601,32 @@ namespace ui_helpers {
 
     // Windows
 
-    void draw_debug_overlay(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    void draw_debug_overlay(const ui_data::RenderSnapshot& snap);
 
-    void draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_legend(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_planet_info(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_planet_info(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_toolbar(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_checkpoint_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_checkpoint_window(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_diagnostics_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_diagnostics_window(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_create_body_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_create_body_window(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
-    void draw_scene_context_menu(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_scene_context_menu(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
     // An empty scene would otherwise look like a rendering bug
     void draw_empty_scene_overlay();
 
     // Graphs
 
-    void open_graph_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap,
+    void open_graph_window(const ui_data::RenderSnapshot& snap,
                            std::optional<std::size_t> body = std::nullopt,
                            std::optional<std::size_t> reference = std::nullopt);
 
-    void draw_graph_windows(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, bool dark_mode);
+    void draw_graph_windows(const ui_data::RenderSnapshot& snap, bool dark_mode);
 
     void forget_graph_body(std::size_t i);
 
@@ -633,7 +636,7 @@ namespace ui_helpers {
 
     std::optional<ConicSectionPath> create_ghost_conic_section_path(const ui_data::RenderSnapshot& snap);
 
-    str full_state_csv(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    str full_state_csv(const ui_data::RenderSnapshot& snap);
 
     void capture_pending_graph();
 
@@ -650,7 +653,7 @@ namespace ui_helpers {
 
     void cancel_placement();
 
-    void handle_placement_input(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    void handle_placement_input(const ui_data::RenderSnapshot& snap);
 
     std::optional<ui_data::RenderSnapshot::Body> make_create_ghost(const ui_data::RenderSnapshot& snap);
 
@@ -662,9 +665,9 @@ namespace ui_helpers {
 
     void reset_view();
 
-    void set_coordinate_origin(std::size_t index);
+    void set_coordinate_origin(const ui_data::RenderSnapshot& snap, std::size_t index);
 
-    void sync_body_identities(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    void sync_body_identities(const ui_data::RenderSnapshot& snap);
 
     // Desktop: Writes exports/<filename> and returns that path
     // Web: starts a browser download and returns the filename
@@ -724,26 +727,26 @@ namespace ui_helpers {
     void unload_star_background();
 
     // Shared 2d & 3d (needed for ui/ui.cpp)
-    std::optional<std::size_t> pick_body_at_mouse_2d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    std::optional<std::size_t> pick_body_at_mouse_2d(const ui_data::RenderSnapshot& snap);
 
-    bool mouse_on_create_ghost_2d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    bool mouse_on_create_ghost_2d(const ui_data::RenderSnapshot& snap);
 
-    void draw_2d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    void draw_2d(const ui_data::RenderSnapshot& snap);
 
-    std::optional<std::size_t> pick_body_at_mouse_3d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap,
+    std::optional<std::size_t> pick_body_at_mouse_3d(const ui_data::RenderSnapshot& snap,
                                                      const Camera3D& cam);
 
-    bool mouse_on_create_ghost_3d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const Camera3D& cam);
+    bool mouse_on_create_ghost_3d(const ui_data::RenderSnapshot& snap, const Camera3D& cam);
 
-    void fit_camera_to_planetary_system_3d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap,
+    void fit_camera_to_planetary_system_3d(const ui_data::RenderSnapshot& snap,
                                            std::size_t center_index);
 
     Camera3D make_camera_3d();
 
-    std::optional<Vec3> cursor_on_plane_3d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap,
+    std::optional<Vec3> cursor_on_plane_3d(const ui_data::RenderSnapshot& snap,
                                            const Camera3D& cam, double plane_z);
 
-    void draw_3d(const std::shared_ptr<const ui_data::RenderSnapshot>& snap);
+    void draw_3d(const ui_data::RenderSnapshot& snap);
 
     void UpdateDrawFrame();
 }

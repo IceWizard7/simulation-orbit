@@ -10,6 +10,7 @@
 #include <variant>
 #include <nlohmann/json.hpp>
 
+#include "celestial_bodies.hpp"
 #include "time_units.hpp"
 #include "ui.hpp"
 
@@ -58,7 +59,7 @@ namespace {
     std::optional<Color> color(const ordered_json& j) {
         if (!j.is_array() || j.size() != 3) return std::nullopt;
 
-        Color c{0, 0, 0, 255};
+        Color c{.r = 0, .g = 0, .b = 0, .a = 255};
         unsigned char* channels[] = {&c.r, &c.g, &c.b};
 
         for (std::size_t k = 0; k < 3; k++) {
@@ -253,7 +254,7 @@ std::variant<ui_data::ImportStateCommand, str> ui_helpers::parse_state_json(cons
                     return fail("oblateness invalid");
                 }
 
-                body.oblateness = ui_data::Oblateness{*j2_value, *radius_value, *pole_value / pole_value->length()};
+                body.oblateness = ui_data::Oblateness{.j2 = *j2_value, .reference_radius_m = *radius_value, .pole = *pole_value / pole_value->length()};
             }
         }
 
@@ -293,7 +294,7 @@ void ui_helpers::import_state_text(const str_view text, const str& filename) {
     auto parsed = parse_state_json(text, filename);
 
     if (const auto* error = std::get_if<str>(&parsed)) {
-        ui_config::import_status = {std::format("Import failed: {}", *error), true};
+        ui_config::import_status = {.text = std::format("Import failed: {}", *error), .failed = true};
         return;
     }
 
@@ -324,17 +325,17 @@ void ui_helpers::import_state_text(const str_view text, const str& filename) {
     reset_editor_drafts();
 
     ui_config::import_status = {
-        missing_textures == 0
-            ? std::format("Imported {} bodies (paused; see Checkpoints)", count)
-            : std::format("Imported {} bodies; {} texture(s) not found (default kept)", count, missing_textures),
-        missing_textures != 0 // Shown as a warning
+        .text = missing_textures == 0
+                    ? std::format("Imported {} bodies (paused; see Checkpoints)", count)
+                    : std::format("Imported {} bodies; {} texture(s) not found (default kept)", count, missing_textures),
+        .failed = missing_textures != 0 // Shown as a warning
     };
 }
 
 void ui_helpers::import_state_file(const str& path) {
     char* text = LoadFileText(path.c_str());
     if (!text) {
-        ui_config::import_status = {"Import failed: cannot read file", true};
+        ui_config::import_status = {.text = "Import failed: cannot read file", .failed = true};
         return;
     }
 

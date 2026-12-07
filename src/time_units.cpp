@@ -17,20 +17,20 @@ namespace {
 
     // IERS Bulletin C; no new leap second since 2017-01-01
     constexpr std::array LEAP_SECONDS = {
-        LeapStep{year{1972} / January / 1, 10}, LeapStep{year{1972} / July / 1, 11},
-        LeapStep{year{1973} / January / 1, 12}, LeapStep{year{1974} / January / 1, 13},
-        LeapStep{year{1975} / January / 1, 14}, LeapStep{year{1976} / January / 1, 15},
-        LeapStep{year{1977} / January / 1, 16}, LeapStep{year{1978} / January / 1, 17},
-        LeapStep{year{1979} / January / 1, 18}, LeapStep{year{1980} / January / 1, 19},
-        LeapStep{year{1981} / July / 1, 20}, LeapStep{year{1982} / July / 1, 21},
-        LeapStep{year{1983} / July / 1, 22}, LeapStep{year{1985} / July / 1, 23},
-        LeapStep{year{1988} / January / 1, 24}, LeapStep{year{1990} / January / 1, 25},
-        LeapStep{year{1991} / January / 1, 26}, LeapStep{year{1992} / July / 1, 27},
-        LeapStep{year{1993} / July / 1, 28}, LeapStep{year{1994} / July / 1, 29},
-        LeapStep{year{1996} / January / 1, 30}, LeapStep{year{1997} / July / 1, 31},
-        LeapStep{year{1999} / January / 1, 32}, LeapStep{year{2006} / January / 1, 33},
-        LeapStep{year{2009} / January / 1, 34}, LeapStep{year{2012} / July / 1, 35},
-        LeapStep{year{2015} / July / 1, 36}, LeapStep{year{2017} / January / 1, 37},
+        LeapStep{.from = year{1972} / January / 1, .tai_minus_utc = 10}, LeapStep{.from = year{1972} / July / 1, .tai_minus_utc = 11},
+        LeapStep{.from = year{1973} / January / 1, .tai_minus_utc = 12}, LeapStep{.from = year{1974} / January / 1, .tai_minus_utc = 13},
+        LeapStep{.from = year{1975} / January / 1, .tai_minus_utc = 14}, LeapStep{.from = year{1976} / January / 1, .tai_minus_utc = 15},
+        LeapStep{.from = year{1977} / January / 1, .tai_minus_utc = 16}, LeapStep{.from = year{1978} / January / 1, .tai_minus_utc = 17},
+        LeapStep{.from = year{1979} / January / 1, .tai_minus_utc = 18}, LeapStep{.from = year{1980} / January / 1, .tai_minus_utc = 19},
+        LeapStep{.from = year{1981} / July / 1, .tai_minus_utc = 20}, LeapStep{.from = year{1982} / July / 1, .tai_minus_utc = 21},
+        LeapStep{.from = year{1983} / July / 1, .tai_minus_utc = 22}, LeapStep{.from = year{1985} / July / 1, .tai_minus_utc = 23},
+        LeapStep{.from = year{1988} / January / 1, .tai_minus_utc = 24}, LeapStep{.from = year{1990} / January / 1, .tai_minus_utc = 25},
+        LeapStep{.from = year{1991} / January / 1, .tai_minus_utc = 26}, LeapStep{.from = year{1992} / July / 1, .tai_minus_utc = 27},
+        LeapStep{.from = year{1993} / July / 1, .tai_minus_utc = 28}, LeapStep{.from = year{1994} / July / 1, .tai_minus_utc = 29},
+        LeapStep{.from = year{1996} / January / 1, .tai_minus_utc = 30}, LeapStep{.from = year{1997} / July / 1, .tai_minus_utc = 31},
+        LeapStep{.from = year{1999} / January / 1, .tai_minus_utc = 32}, LeapStep{.from = year{2006} / January / 1, .tai_minus_utc = 33},
+        LeapStep{.from = year{2009} / January / 1, .tai_minus_utc = 34}, LeapStep{.from = year{2012} / July / 1, .tai_minus_utc = 35},
+        LeapStep{.from = year{2015} / July / 1, .tai_minus_utc = 36}, LeapStep{.from = year{2017} / January / 1, .tai_minus_utc = 37},
     };
 
     double decimal_year(const sys_seconds t) {

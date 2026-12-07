@@ -173,11 +173,23 @@ namespace {
 }
 
 void ui_helpers::UpdateDrawFrame() {
-    std::shared_ptr<const ui_data::RenderSnapshot> snap;
+    std::shared_ptr<const ui_data::RenderSnapshot> unsure_snap;
     {
         std::lock_guard lock(config::snapshot_lock);
-        snap = config::latest_snapshot;
+        unsure_snap = config::latest_snapshot;
     }
+
+    if (!unsure_snap) {
+        // In practice snap is never null; main.cpp publishes before the loop
+        // This check just turns that into a guarantee
+
+        BeginDrawing();
+        ClearBackground(ui_config::view_3d ? BLACK : WHITE);
+        EndDrawing(); // Polls events: Window stays responsive
+        return;
+    }
+
+    const ui_data::RenderSnapshot& snap = *unsure_snap;
 
 #ifdef __EMSCRIPTEN__
     // Web keyboard inputs on touch-only displays
@@ -185,7 +197,7 @@ void ui_helpers::UpdateDrawFrame() {
 #endif
 
     // Automatic camera fitting
-    if (ui_config::pending_camera_fit && snap && snap->center_index == *ui_config::pending_camera_fit) {
+    if (ui_config::pending_camera_fit && snap.center_index == *ui_config::pending_camera_fit) {
         if (ui_config::view_3d) {
             fit_camera_to_planetary_system_3d(snap, *ui_config::pending_camera_fit);
         }
@@ -222,8 +234,8 @@ void ui_helpers::UpdateDrawFrame() {
     // A followed body that became non-finite can't be followed (its Follow button is disabled too): Stop like "Stop following"
     const std::size_t followed_index = ui_config::followed_celestial_body_index;
 
-    if (snap && followed_index < snap->bodies.size() && snap->bodies[followed_index] && !snap->bodies[followed_index]->relative_position.is_finite()) {
-        ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+    if (followed_index < snap.bodies.size() && snap.bodies[followed_index] && !snap.bodies[followed_index]->relative_position.is_finite()) {
+        ui_config::followed_celestial_body_index = config::NO_BODY;
         reset_view_offsets();
     }
 
@@ -241,12 +253,11 @@ void ui_helpers::UpdateDrawFrame() {
         if (IsKeyPressed(KEY_SEVEN)) { new_center_i = 7; }
         if (IsKeyPressed(KEY_EIGHT)) { new_center_i = 8; }
         if (IsKeyPressed(KEY_NINE)) { new_center_i = 9; }
-        if (IsKeyPressed(config::KEY_FOLLOW_NONE)) { new_center_i = config::NO_BODY_SELECTED; }
+        if (IsKeyPressed(config::KEY_FOLLOW_NONE)) { new_center_i = config::NO_BODY; }
 
         // Don't allow bodies that are invisible in rendering
-        if (new_center_i && (*new_center_i == config::NO_BODY_SELECTED ||
-                             (snap && *new_center_i < snap->bodies.size() && snap->bodies[*new_center_i] && snap->bodies[*new_center_i]->rendering_visible))) {
-            set_coordinate_origin(*new_center_i);
+        if (new_center_i && (*new_center_i == config::NO_BODY || (*new_center_i < snap.bodies.size() && snap.bodies[*new_center_i] && snap.bodies[*new_center_i]->rendering_visible))) {
+            set_coordinate_origin(snap, *new_center_i);
         }
     }
 
@@ -326,8 +337,8 @@ void ui_helpers::UpdateDrawFrame() {
         ui_config::view_3d = !ui_config::view_3d;
         cancel_camera_drag();
 
-        if (ui_config::view_3d && config::center_celestial_body_index.load() != config::NO_BODY_SELECTED) {
-            ui_config::pending_camera_fit = config::center_celestial_body_index.load();
+        if (ui_config::view_3d && snap.center_index != config::NO_BODY) {
+            ui_config::pending_camera_fit = snap.center_index;
         }
     }
 
@@ -452,7 +463,7 @@ void ui_helpers::UpdateDrawFrame() {
             const bool zoom_in = zoom_steps > 0;
             const bool anchor_at_mouse = config::WINDOW_MARGIN <= mx && mx <= static_cast<float>(GetScreenWidth()) - config::WINDOW_MARGIN
                                          && config::WINDOW_MARGIN <= my && my <= static_cast<float>(GetScreenHeight()) - config::WINDOW_MARGIN;
-            const Vec2 before = screen_to_meters({mx, my}, ui_config::get_2d_offset(snap));
+            const Vec2 before = screen_to_meters({.x = mx, .y = my}, ui_config::get_2d_offset(snap));
             const double base = shift ? config::ZOOM_FACTOR * config::ZOOM_FACTOR : config::ZOOM_FACTOR;
             const double zoom_factor = std::pow(base, std::abs(zoom_steps));
 
@@ -470,7 +481,7 @@ void ui_helpers::UpdateDrawFrame() {
             config::SCALING = std::clamp(target, min_scaling, config::MAX_SCALING_M);
 
             if (anchor_at_mouse) {
-                const Vec2 after = screen_to_meters({mx, my}, ui_config::get_2d_offset(snap));
+                const Vec2 after = screen_to_meters({.x = mx, .y = my}, ui_config::get_2d_offset(snap));
 
                 ui_config::view_offset_2d_m.x += before.x - after.x;
                 ui_config::view_offset_2d_m.y += before.y - after.y;
@@ -486,7 +497,7 @@ void ui_helpers::UpdateDrawFrame() {
         draw_2d(snap);
     }
 
-    if (snap && populated_body_count(*snap) == 0) draw_empty_scene_overlay();
+    if (populated_body_count(snap) == 0) draw_empty_scene_overlay();
 
     if (ui_config::view_debug) draw_debug_overlay(snap);
 

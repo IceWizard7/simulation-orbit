@@ -13,6 +13,7 @@
 #include <system_error>
 #include <vector>
 
+#include "celestial_bodies.hpp"
 #include "planet_visual.hpp"
 #include "simulation.hpp"
 #include "ui.hpp"
@@ -88,7 +89,7 @@ namespace {
         std::vector<LoadJob> jobs;
 
         jobs.push_back({
-            ui_config::STAR_BACKGROUND_PATH, [](const Image& image) {
+            .path = ui_config::STAR_BACKGROUND_PATH, .upload = [](const Image& image) {
                 ui_helpers::upload_star_background(image);
             }
         });
@@ -98,7 +99,7 @@ namespace {
             if (!visual.texture_path) continue;
 
             jobs.push_back({
-                *visual.texture_path, [&body_texture](const Image& image) {
+                .path = *visual.texture_path, .upload = [&body_texture](const Image& image) {
                     body_texture.upload_planet_visual(image);
                 }
             });
@@ -115,7 +116,7 @@ namespace {
 
     void draw_centered_text(const Font& font, const str& text, const float y, const float size, const Color color) {
         const Vector2 extent = MeasureTextEx(font, text.c_str(), size, 0.0f);
-        DrawTextEx(font, text.c_str(), {(static_cast<float>(GetScreenWidth()) - extent.x) * 0.5f, y}, size, 0.0f, color);
+        DrawTextEx(font, text.c_str(), {.x = (static_cast<float>(GetScreenWidth()) - extent.x) * 0.5f, .y = y}, size, 0.0f, color);
     }
 
     void draw_loading_frame(const Font& font, const float progress, const str& status_text) {
@@ -129,23 +130,23 @@ namespace {
 
         // "Alive" indicator: keeps moving while a single large texture decodes and the bar can't advance
         constexpr float orbit_radius = 22.0f;
-        const Vector2 star{center_x, center_y - 90.0f};
+        const Vector2 star{.x = center_x, .y = center_y - 90.0f};
         const auto angle = static_cast<float>(GetTime() * 2.0);
-        DrawRing(star, orbit_radius - 0.75f, orbit_radius + 0.75f, 0.0f, 360.0f, 64, {70, 70, 70, 255});
-        DrawCircleV(star, 6.0f, {255, 230, 40, 255});
-        DrawCircleV({star.x + orbit_radius * std::cos(angle), star.y + orbit_radius * std::sin(angle)}, 3.5f, {40, 120, 204, 255});
+        DrawRing(star, orbit_radius - 0.75f, orbit_radius + 0.75f, 0.0f, 360.0f, 64, {.r = 70, .g = 70, .b = 70, .a = 255});
+        DrawCircleV(star, 6.0f, {.r = 255, .g = 230, .b = 40, .a = 255});
+        DrawCircleV({.x = star.x + orbit_radius * std::cos(angle), .y = star.y + orbit_radius * std::sin(angle)}, 3.5f, {.r = 40, .g = 120, .b = 204, .a = 255});
 
         draw_centered_text(font, "simulation-orbit", center_y - 45.0f, 28.0f, RAYWHITE);
 
         // Progress bar
         const float bar_width = std::min(420.0f, width - 64.0f);
         constexpr float bar_height = 10.0f;
-        const Rectangle bar{center_x - bar_width * 0.5f, center_y + 5.0f, bar_width, bar_height};
-        DrawRectangleRounded(bar, 1.0f, 8, {40, 40, 40, 255});
+        const Rectangle bar{.x = center_x - bar_width * 0.5f, .y = center_y + 5.0f, .width = bar_width, .height = bar_height};
+        DrawRectangleRounded(bar, 1.0f, 8, {.r = 40, .g = 40, .b = 40, .a = 255});
 
         if (progress > 0.0f) {
-            const Rectangle fill{bar.x, bar.y, std::max(bar_height, bar.width * std::clamp(progress, 0.0f, 1.0f)), bar.height};
-            DrawRectangleRounded(fill, 1.0f, 8, {40, 120, 204, 255});
+            const Rectangle fill{.x = bar.x, .y = bar.y, .width = std::max(bar_height, bar.width * std::clamp(progress, 0.0f, 1.0f)), .height = bar.height};
+            DrawRectangleRounded(fill, 1.0f, 8, {.r = 40, .g = 120, .b = 204, .a = 255});
         }
 
         const int percent = static_cast<int>(std::lround(std::clamp(progress, 0.0f, 1.0f) * 100.0f));

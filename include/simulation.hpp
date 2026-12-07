@@ -55,6 +55,7 @@ struct SimulationCheckpoint {
 
     double physical_radius_m[NUM_CELESTIAL_BODIES];
     bool enabled[NUM_CELESTIAL_BODIES];
+    bool rendering_visible[NUM_CELESTIAL_BODIES];
 
     double gravitational_masses[NUM_CELESTIAL_BODIES];
     double original_gravitational_masses[NUM_CELESTIAL_BODIES];

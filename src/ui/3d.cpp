@@ -2,14 +2,15 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
-#include <memory>
 #include <optional>
 #include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
 #include <vector>
 
+#include "celestial_bodies.hpp"
 #include "config.hpp"
 #include "hierarchy.hpp"
 #include "orbital_elements.hpp"
@@ -93,15 +94,14 @@ namespace {
         return std::max(1.0e-9, static_cast<double>(Vector3Distance(cam.position, cam.target)) * 1.0e-3);
     }
 
-    [[nodiscard]] double camera_far_plane_3d(const Camera3D& cam, const std::shared_ptr<const RenderSnapshot>& snap) {
+    [[nodiscard]] double camera_far_plane_3d(const Camera3D& cam, const RenderSnapshot& snap) {
         const Vec3 render_origin = ui_config::get_3d_offset(snap);
         double far_plane = std::max(camera_near_plane_3d(cam) * 1.0e6, 1.0e-6);
-        if (!snap) return far_plane;
 
         const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
             constexpr double DEPTH_MARGIN = 1.05;
-            const auto& body = snap->bodies[i];
+            const auto& body = snap.bodies[i];
             if (!body) continue;
 
             const Vector3 world_position = to_world(body->relative_position, render_origin);
@@ -109,7 +109,7 @@ namespace {
                 Vector3Subtract(world_position, cam.position),
                 forward
             );
-            const double outer_depth = center_depth + rendered_radius_3d(*snap, i, cam, render_origin);
+            const double outer_depth = center_depth + rendered_radius_3d(snap, i, cam, render_origin);
             if (!std::isfinite(outer_depth) || outer_depth <= 0.0) continue;
 
             far_plane = std::max(far_plane, outer_depth * DEPTH_MARGIN);
@@ -118,7 +118,7 @@ namespace {
         return far_plane;
     }
 
-    void draw_planet_labels_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
+    void draw_planet_labels_3d(const RenderSnapshot& snap, const Camera3D& cam) {
         const Vec3 render_origin = ui_config::get_3d_offset(snap);
         const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_3d(snap, cam);
 
@@ -126,7 +126,7 @@ namespace {
 
         const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
 
-        const auto& body = snap->bodies[*hovered_body_i];
+        const auto& body = snap.bodies[*hovered_body_i];
         if (!body || !body->color || !body->rendering_visible) return;
 
         const Vector3 world = to_world(body->relative_position, render_origin);
@@ -139,11 +139,11 @@ namespace {
         Vector2 text_pos = GetWorldToScreen(world, cam);
         text_pos.y -= 10;
         text_pos.x += 10;
-        draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {0, 0, 0, 125});
+        draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
     }
 
-    void draw_create_ghost_overlay_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
-        const auto ghost = make_create_ghost(*snap);
+    void draw_create_ghost_overlay_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        const auto ghost = make_create_ghost(snap);
         if (!ghost) return;
 
         const Vec3 origin = ui_config::get_3d_offset(snap);
@@ -153,8 +153,8 @@ namespace {
         };
         const Color color = *ghost->color;
 
-        if (const auto conic = create_ghost_conic_section_path(*snap)) {
-            const Vec3 host = snap->bodies[*ui_config::create_body_draft.reference_index]->relative_position;
+        if (const auto conic = create_ghost_conic_section_path(snap)) {
+            const Vec3 host = snap.bodies[*ui_config::create_body_draft.reference_index]->relative_position;
             const double interval = conic->bound ? conic->orbital_period / 8.0 : conic->samples.back().time / 6.0;
 
             for (const auto& tick : conic_section_ticks(*conic, interval)) {
@@ -162,19 +162,18 @@ namespace {
                 if (!in_front(w)) continue;
                 const Vector2 p = GetWorldToScreen(w, cam);
                 DrawCircleV(p, 3.0f, color);
-                draw_imgui_outlined_text("+" + time_units::format_duration(tick.time, 2), {p.x + 5, p.y - 8}, 18, color,
-                                         {0, 0, 0, 125});
+                draw_imgui_outlined_text("+" + time_units::format_duration(tick.time, 2), {.x = p.x + 5, .y = p.y - 8}, 18, color, {.r = 0, .g = 0, .b = 0, .a = 125});
             }
         }
 
         if (const Vector3 w = to_world(ghost->relative_position, origin); in_front(w)) {
             const auto [x, y] = GetWorldToScreen(w, cam);
-            draw_imgui_outlined_text(ghost->name + " (preview)", {x + 10, y - 28}, 18, color, {0, 0, 0, 125});
+            draw_imgui_outlined_text(ghost->name + " (preview)", {.x = x + 10, .y = y - 28}, 18, color, {.r = 0, .g = 0, .b = 0, .a = 125});
         }
     }
 
-    void draw_orbits_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
-        if (!snap || !ui_config::draw_orbits) return;
+    void draw_orbits_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        if (!ui_config::draw_orbits) return;
 
         const Vec3 render_origin = ui_config::get_3d_offset(snap);
         constexpr double minimum_distance_px = 1.0;
@@ -228,7 +227,7 @@ namespace {
         };
 
         struct Cache {
-            std::shared_ptr<const RenderSnapshot> snapshot;
+            std::uint64_t publication = 0;
             std::array<double, 16> camera_key{};
             std::array<std::vector<Segment>, NUM_CELESTIAL_BODIES> segments;
             std::array<bool, NUM_CELESTIAL_BODIES> built{};
@@ -237,8 +236,8 @@ namespace {
         static Cache cache;
 
         // Regenerate cache when snap/camera changes
-        if (cache.snapshot != snap || cache.camera_key != camera_key) {
-            cache.snapshot = snap;
+        if (cache.publication != snap.publication || cache.camera_key != camera_key) {
+            cache.publication = snap.publication;
             cache.camera_key = camera_key;
             cache.built.fill(false);
 
@@ -248,13 +247,13 @@ namespace {
         }
 
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; ++i) {
-            const auto& [points, color] = snap->orbits[i];
+            const auto& [points, color] = snap.orbits[i];
 
             // Moon = current hierarchy depth >= 2, not a fixed index range
-            if (!ui_config::draw_moon_orbits && is_moon(*snap, i)) continue;
+            if (!ui_config::draw_moon_orbits && is_moon(snap, i)) continue;
 
             if (!color || points.size() < 2 ||
-                !snap->bodies[i] || !snap->bodies[i]->rendering_visible) {
+                !snap.bodies[i] || !snap.bodies[i]->rendering_visible) {
                 continue;
             }
 
@@ -266,7 +265,7 @@ namespace {
 
                 const auto finish_run = [&](const std::size_t last) {
                     if (retained && *retained != last) {
-                        segments.push_back({*retained, last});
+                        segments.push_back({.first = *retained, .last = last});
                     }
                 };
 
@@ -291,7 +290,7 @@ namespace {
                     const double dy = screen->y - retained_screen.y;
 
                     if (dx * dx + dy * dy >= minimum_distance_squared) {
-                        segments.push_back({*retained, j});
+                        segments.push_back({.first = *retained, .last = j});
                         retained = j;
                         retained_screen = *screen;
                     }
@@ -318,14 +317,14 @@ namespace {
         }
     }
 
-    void draw_planets_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
+    void draw_planets_3d(const RenderSnapshot& snap, const Camera3D& cam) {
         const Vec3 render_origin = ui_config::get_3d_offset(snap);
 
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-            const auto& body = snap->bodies[i];
+            const auto& body = snap.bodies[i];
             if (!body || !body->rendering_visible) continue;
 
-            const float radius_3d = rendered_radius_3d(*snap, i, cam, render_origin);
+            const float radius_3d = rendered_radius_3d(snap, i, cam, render_origin);
 
             const PlanetVisual* visual = body->texture_id && *body->texture_id < ui_config::body_textures.size()
                                              ? &ui_config::body_textures[*body->texture_id]
@@ -360,9 +359,9 @@ namespace {
         DrawModelEx(
             ui_config::star_model,
             cam.position,
-            {0.0f, 1.0f, 0.0f},
+            {.x = 0.0f, .y = 1.0f, .z = 0.0f},
             0.0f,
-            {radius, radius, radius},
+            {.x = radius, .y = radius, .z = radius},
             WHITE
         );
 
@@ -371,17 +370,16 @@ namespace {
         rlEnableBackfaceCulling();
     }
 
-    float create_ghost_radius_3d(const std::shared_ptr<const RenderSnapshot>& snap, const RenderSnapshot::Body& ghost,
-                                 const Camera3D& cam) {
+    float create_ghost_radius_3d(const RenderSnapshot& snap, const RenderSnapshot::Body& ghost, const Camera3D& cam) {
         const auto& draft = ui_config::create_body_draft;
-        const bool moon_like = draft.reference_index && depth(snap->hierarchy, *draft.reference_index) >= 1;
+        const bool moon_like = draft.reference_index && depth(snap.hierarchy, *draft.reference_index) >= 1;
 
         // Doesn't have a host yet; leave adaptive_body_radius_3d
         return adaptive_body_radius_3d(ghost, moon_like, cam, ui_config::get_3d_offset(snap));
     }
 
-    void draw_create_ghost_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
-        const auto ghost = make_create_ghost(*snap);
+    void draw_create_ghost_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        const auto ghost = make_create_ghost(snap);
         if (!ghost) return;
 
         const Vec3 origin = ui_config::get_3d_offset(snap);
@@ -393,8 +391,8 @@ namespace {
 
         DrawSphereWires(world, radius, 12, 16, *ghost->color);
 
-        if (const auto conic = create_ghost_conic_section_path(*snap)) {
-            const Vec3 host = snap->bodies[*draft.reference_index]->relative_position;
+        if (const auto conic = create_ghost_conic_section_path(snap)) {
+            const Vec3 host = snap.bodies[*draft.reference_index]->relative_position;
             const Color line = Fade(*ghost->color, 0.6f);
             for (std::size_t i = 1; i < conic->samples.size(); i++) {
                 DrawLine3D(to_world(host + conic->samples[i - 1].position, origin),
@@ -404,7 +402,7 @@ namespace {
 
         // Arrow; Same scale as in 2D: Circular speed gives an arrow as long as the orbital radius
         if (const double speed = draft.velocity.length(); speed > 0.0 && std::isfinite(speed)) {
-            const Vector3 tip = to_world(ghost->relative_position + draft.velocity * placement_tau(*snap), origin);
+            const Vector3 tip = to_world(ghost->relative_position + draft.velocity * placement_tau(snap), origin);
             if (std::isfinite(world.x) && std::isfinite(world.y) && std::isfinite(world.z) &&
                 std::isfinite(tip.x) && std::isfinite(tip.y) && std::isfinite(tip.z)) {
                 DrawLine3D(world, tip, *ghost->color);
@@ -456,10 +454,7 @@ void ui_helpers::unload_star_background() {
     ui_config::star_background_loaded = false;
 }
 
-std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_ptr<const RenderSnapshot>& snap,
-                                                             const Camera3D& cam) {
-    if (!snap) return std::nullopt;
-
+std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const RenderSnapshot& snap, const Camera3D& cam) {
     const Vec3 render_origin = ui_config::get_3d_offset(snap);
     const auto [mx, my] = GetMousePosition();
     const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
@@ -470,7 +465,7 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
     const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up));
 
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-        const auto& body = snap->bodies[i];
+        const auto& body = snap.bodies[i];
         if (!body || !body->rendering_visible) continue;
 
         const Vector3 world = to_world(body->relative_position, render_origin);
@@ -483,7 +478,7 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
         const float dx = mx - sx;
         const float dy = my - sy;
 
-        const float rendered_radius = rendered_radius_3d(*snap, i, cam, render_origin);
+        const float rendered_radius = rendered_radius_3d(snap, i, cam, render_origin);
         const Vector3 edge = Vector3Add(world, Vector3Scale(right, rendered_radius));
         const auto [ex, ey] = GetWorldToScreen(edge, cam);
         const float radius_px = std::hypot(ex - sx, ey - sy); // sphere radius in pixels
@@ -497,8 +492,8 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
         bool prefer_candidate = !best.has_value();
 
         if (best) {
-            const bool candidate_is_moon = is_moon(*snap, i);
-            const bool best_is_moon = is_moon(*snap, *best);
+            const bool candidate_is_moon = is_moon(snap, i);
+            const bool best_is_moon = is_moon(snap, *best);
 
             // If candidate and best aren't the same type (moon vs. not moon)
             if (candidate_is_moon != best_is_moon) {
@@ -520,10 +515,8 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const std::shared_p
     return best;
 }
 
-bool ui_helpers::mouse_on_create_ghost_3d(const std::shared_ptr<const RenderSnapshot>& snap, const Camera3D& cam) {
-    if (!snap) return false;
-
-    const auto ghost = make_create_ghost(*snap);
+bool ui_helpers::mouse_on_create_ghost_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+    const auto ghost = make_create_ghost(snap);
     if (!ghost) return false;
 
     const Vec3 origin = ui_config::get_3d_offset(snap);
@@ -548,21 +541,18 @@ bool ui_helpers::mouse_on_create_ghost_3d(const std::shared_ptr<const RenderSnap
     return dx * dx + dy * dy <= hit_radius * hit_radius;
 }
 
-void ui_helpers::fit_camera_to_planetary_system_3d(const std::shared_ptr<const RenderSnapshot>& snap,
-                                                   const std::size_t center_index) {
+void ui_helpers::fit_camera_to_planetary_system_3d(const RenderSnapshot& snap, const std::size_t center_index) {
     // Move camera to centered celestial body
 
-    if (!snap) return;
+    if (center_index >= snap.bodies.size() || !snap.bodies[center_index]) return;
+    if (!snap.hierarchy.host[center_index]) return; // Roots (ex. the Sun) aren't fitted: their system is everything
 
-    if (center_index >= snap->bodies.size() || !snap->bodies[center_index]) return;
-    if (!snap->hierarchy.host[center_index]) return; // Roots (ex. the Sun) aren't fitted: their system is everything
-
-    const Vec3 parent_position = snap->bodies[center_index]->absolute_position;
+    const Vec3 parent_position = snap.bodies[center_index]->absolute_position;
     double system_radius_meters = 0.0;
 
-    for (const std::size_t s : members_of(snap->hierarchy, center_index)) {
+    for (const std::size_t s : members_of(snap.hierarchy, center_index)) {
         system_radius_meters = std::max(system_radius_meters,
-                                        (snap->bodies[s]->absolute_position - parent_position).length());
+                                        (snap.bodies[s]->absolute_position - parent_position).length());
     }
 
     if (system_radius_meters <= 0.0) return;
@@ -594,7 +584,7 @@ Camera3D ui_helpers::make_camera_3d() {
 }
 
 // Cursor point on the horizontal plane z = plane_z (snapshot-relative meters); std::nullopt if grazing/behind
-std::optional<Vec3> ui_helpers::cursor_on_plane_3d(const std::shared_ptr<const RenderSnapshot>& snap,
+std::optional<Vec3> ui_helpers::cursor_on_plane_3d(const RenderSnapshot& snap,
                                                    const Camera3D& cam, const double plane_z) {
     const Vec3 origin = ui_config::get_3d_offset(snap);
     const auto [position, direction] = GetScreenToWorldRay(GetMousePosition(), cam);
@@ -613,7 +603,7 @@ std::optional<Vec3> ui_helpers::cursor_on_plane_3d(const std::shared_ptr<const R
     return Vec3{origin.x + hx * U, origin.y + hz * U, plane_z};
 }
 
-void ui_helpers::draw_3d(const std::shared_ptr<const RenderSnapshot>& snap) {
+void ui_helpers::draw_3d(const RenderSnapshot& snap) {
     const Camera3D cam = make_camera_3d();
     const double far_plane = camera_far_plane_3d(cam, snap);
     rlSetClipPlanes(camera_near_plane_3d(cam), far_plane);
@@ -622,25 +612,23 @@ void ui_helpers::draw_3d(const std::shared_ptr<const RenderSnapshot>& snap) {
     draw_star_background_3d(cam, far_plane);
     EndMode3D();
 
-    if (snap) {
-        BeginMode3D(cam);
-        draw_planets_3d(snap, cam);
-        draw_create_ghost_3d(snap, cam);
+    BeginMode3D(cam);
+    draw_planets_3d(snap, cam);
+    draw_create_ghost_3d(snap, cam);
 
-        rlDrawRenderBatchActive(); // Finish opaque geometry first.
-        rlDisableDepthMask(); // Trails test depth, but don't write it
+    rlDrawRenderBatchActive(); // Finish opaque geometry first.
+    rlDisableDepthMask(); // Trails test depth, but don't write it
 
-        draw_orbits_3d(snap, cam);
+    draw_orbits_3d(snap, cam);
 
-        rlDrawRenderBatchActive(); // Submit trails before restoring state
-        rlEnableDepthMask();
-        EndMode3D();
+    rlDrawRenderBatchActive(); // Submit trails before restoring state
+    rlEnableDepthMask();
+    EndMode3D();
 
-        // 2D overlays, projected by 3D points
-        draw_planet_labels_3d(snap, cam);
-        draw_create_ghost_overlay_3d(snap, cam);
-        draw_toolbar(snap, true);
-        draw_legend(snap, true);
-        draw_planet_info(snap, true);
-    }
+    // 2D overlays, projected by 3D points
+    draw_planet_labels_3d(snap, cam);
+    draw_create_ghost_overlay_3d(snap, cam);
+    draw_toolbar(snap, true);
+    draw_legend(snap, true);
+    draw_planet_info(snap, true);
 }

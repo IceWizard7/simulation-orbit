@@ -101,7 +101,7 @@ void runtime_config::update_body_set(CelestialBodies& celestial_bodies) {
 runtime_config::ParseRes<double> runtime_config::parse_double(const str& argument_name, const int i, const int argc, char* argv[]) {
     if (i + 1 >= argc) {
         std::cerr << std::format("Error: {} requires a number following it.\n", argument_name);
-        return {0, 1};
+        return {.val = 0, .err = 1};
     }
 
     const char* input = argv[i + 1];
@@ -111,16 +111,16 @@ runtime_config::ParseRes<double> runtime_config::parse_double(const str& argumen
 
     if (end == input || *end != '\0' || errno == ERANGE || !std::isfinite(val)) {
         std::cerr << std::format("Error: \"{}\" is an invalid value for {}.\n", input, argument_name);
-        return {0, 1};
+        return {.val = 0, .err = 1};
     }
 
-    return {val, 0};
+    return {.val = val, .err = 0};
 }
 
 runtime_config::ParseRes<int> runtime_config::parse_int(const str& argument_name, const int i, const int argc, char* argv[]) {
     if (i + 1 >= argc) {
         std::cerr << std::format("Error: {} requires a number following it.\n", argument_name);
-        return {0, 1};
+        return {.val = 0, .err = 1};
     }
 
     const char* input = argv[i + 1];
@@ -131,19 +131,19 @@ runtime_config::ParseRes<int> runtime_config::parse_int(const str& argument_name
     if (end == input || *end != '\0' || errno == ERANGE ||
         val < std::numeric_limits<int>::min() || val > std::numeric_limits<int>::max()) {
         std::cerr << std::format("Error: \"{}\" is an invalid value for {}.\n", input, argument_name);
-        return {0, 1};
+        return {.val = 0, .err = 1};
     }
 
-    return {static_cast<int>(val), 0};
+    return {.val = static_cast<int>(val), .err = 0};
 }
 
 runtime_config::ParseRes<str> runtime_config::parse_str(const str& argument_name, const int i, const int argc, char* argv[]) {
     if (i + 1 >= argc) {
         std::cerr << std::format("Error: {} requires a string following it.\n", argument_name);
-        return {"", 1};
+        return {.val = "", .err = 1};
     }
 
-    return {argv[i + 1], 0};
+    return {.val = argv[i + 1], .err = 0};
 }
 
 static void print_logo() {

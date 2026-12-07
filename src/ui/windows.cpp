@@ -11,7 +11,6 @@
 #include <imgui.h>
 #include <iterator>
 #include <limits>
-#include <memory>
 #include <numbers>
 #include <optional>
 #include <raylib.h>
@@ -108,7 +107,7 @@ namespace {
 
     // Returns the new value when it changed (set or removed)
     std::optional<std::optional<std::size_t>> texture_row(const std::optional<std::size_t> current, const std::size_t body_id) {
-        // body_id: NO_BODY_SELECTED for creation panel
+        // body_id: NO_BODY for creation panel
 
         std::optional<std::optional<std::size_t>> changed;
 
@@ -170,7 +169,7 @@ namespace {
 
     void export_file(ui_config::FileStatus& status, const str& filename, const str_view contents, const char* mime_type) {
         const auto saved = ui_helpers::save_user_file(filename, contents, mime_type);
-        status = {saved ? std::format("Saved: {}", *saved) : "Export failed", !saved};
+        status = {.text = saved ? std::format("Saved: {}", *saved) : "Export failed", .failed = !saved};
     }
 
     void status_line(const ui_config::FileStatus& status) {
@@ -182,7 +181,7 @@ namespace {
 
 // 2d & 3d
 
-void ui_helpers::draw_debug_overlay(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
+void ui_helpers::draw_debug_overlay(const ui_data::RenderSnapshot& snap) {
     static auto last_wall = std::chrono::steady_clock::now();
     static auto last_cpu = std::clock();
     static double cpu_percent = 0.0;
@@ -210,16 +209,14 @@ void ui_helpers::draw_debug_overlay(const std::shared_ptr<const ui_data::RenderS
     std::size_t stored_points = 0;
     std::size_t candidate_segments = 0;
 
-    if (snap) {
-        for (std::size_t i = 0; i < snap->orbits.size(); ++i) {
-            const auto& [points, color] = snap->orbits[i];
-            stored_points += points.size();
+    for (std::size_t i = 0; i < snap.orbits.size(); ++i) {
+        const auto& [points, color] = snap.orbits[i];
+        stored_points += points.size();
 
-            if (ui_config::draw_orbits && (ui_config::draw_moon_orbits || !is_moon(*snap, i)) &&
-                snap->bodies[i] && snap->bodies[i]->rendering_visible &&
-                color && points.size() >= 2) {
-                candidate_segments += points.size() - 1;
-            }
+        if (ui_config::draw_orbits && (ui_config::draw_moon_orbits || !is_moon(snap, i)) &&
+            snap.bodies[i] && snap.bodies[i]->rendering_visible &&
+            color && points.size() >= 2) {
+            candidate_segments += points.size() - 1;
         }
     }
 
@@ -289,7 +286,7 @@ void ui_helpers::draw_debug_overlay(const std::shared_ptr<const ui_data::RenderS
             row("Snapshot points", std::format("{}", stored_points));
             row("Original segments", std::format("{}", candidate_segments));
 
-            if (!ui_config::view_3d && snap) {
+            if (!ui_config::view_3d) {
                 const auto reduced = ui_config::trail_segments_reduced_2d;
                 const auto submitted = ui_config::trail_segments_submitted_2d;
 
@@ -337,7 +334,7 @@ void ui_helpers::draw_debug_overlay(const std::shared_ptr<const ui_data::RenderS
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
+void ui_helpers::draw_legend(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
     constexpr float font_size = 16;
     constexpr float spacing = font_size + 2;
     constexpr float padding_x = 8.0f;
@@ -351,7 +348,7 @@ void ui_helpers::draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot
 
     std::size_t visible_count = 0;
 
-    for (const auto& body : snap->bodies) {
+    for (const auto& body : snap.bodies) {
         if (body && body->color) visible_count++;
     }
 
@@ -398,8 +395,10 @@ void ui_helpers::draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot
         int row = 0;
 
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-            const auto& body = snap->bodies[i];
+            const auto& body = snap.bodies[i];
             if (!body || !body->color) continue;
+
+            const auto body_id = body->id;
 
             // We can not use body_selectable here because
             // clicking the text & clicking the colored circle are 2 different actions
@@ -435,9 +434,9 @@ void ui_helpers::draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot
 
             if (circle_clicked) {
                 if (body->rendering_visible) {
-                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .disable_rendering = true});
+                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .disable_rendering = true});
                 } else {
-                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .enable_rendering = true});
+                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .enable_rendering = true});
                 }
             }
 
@@ -482,13 +481,15 @@ void ui_helpers::draw_legend(const std::shared_ptr<const ui_data::RenderSnapshot
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
+void ui_helpers::draw_planet_info(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
     imgui_style_setup(dark_mode);
 
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
         if (config::is_planet_info_selected(i)) {
-            const auto& body = snap->bodies[i];
+            const auto& body = snap.bodies[i];
             if (!body) continue;
+
+            const auto body_id = body->id;
 
             bool highlighted = true;
 
@@ -536,26 +537,26 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
             }
 
             if (visible) {
-                const bool reference_changed = reference_combo(*snap, edit.reference_index, i, "Edit relative to:", "##reference");
+                const bool reference_changed = reference_combo(snap, edit.reference_index, i, "Edit relative to:", "##reference");
 
                 Vec3 displayed_position = body->absolute_position;
                 Vec3 displayed_velocity = body->velocity;
 
                 if (edit.reference_index) {
-                    if (const auto& reference = snap->bodies[*edit.reference_index]) {
+                    if (const auto& reference = snap.bodies[*edit.reference_index]) {
                         displayed_position -= reference->absolute_position;
                         displayed_velocity -= reference->velocity;
                     }
                 }
 
                 if (reference_changed) {
-                    edit.px = {displayed_position.x, false};
-                    edit.py = {displayed_position.y, false};
-                    edit.pz = {displayed_position.z, false};
+                    edit.px = {.val = displayed_position.x, .editing = false};
+                    edit.py = {.val = displayed_position.y, .editing = false};
+                    edit.pz = {.val = displayed_position.z, .editing = false};
 
-                    edit.vx = {displayed_velocity.x, false};
-                    edit.vy = {displayed_velocity.y, false};
-                    edit.vz = {displayed_velocity.z, false};
+                    edit.vx = {.val = displayed_velocity.x, .editing = false};
+                    edit.vy = {.val = displayed_velocity.y, .editing = false};
+                    edit.vz = {.val = displayed_velocity.z, .editing = false};
                 }
 
                 ImGui::BeginDisabled(ui_data::get_step_progress().busy);
@@ -565,9 +566,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                     ImGui::TextUnformatted("Position");
                     ImGui::Indent(15.0f);
 
-                    if (imgui_double_input(edit.px, displayed_position.x, i, "x", "x##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .px = edit.px.val});
-                    if (imgui_double_input(edit.py, displayed_position.y, i, "y", "y##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .py = edit.py.val});
-                    if (imgui_double_input(edit.pz, displayed_position.z, i, "z", "z##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .pz = edit.pz.val});
+                    if (imgui_double_input(edit.px, displayed_position.x, i, "x", "x##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .px = edit.px.val});
+                    if (imgui_double_input(edit.py, displayed_position.y, i, "y", "y##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .py = edit.py.val});
+                    if (imgui_double_input(edit.pz, displayed_position.z, i, "z", "z##position", 4, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .pz = edit.pz.val});
 
                     ImGui::Spacing();
                     ImGui::Text("Distance: %.4e m", displayed_position.length());
@@ -578,9 +579,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                     ImGui::TextUnformatted("Velocity");
                     ImGui::Indent(15.0f);
 
-                    if (imgui_double_input(edit.vx, displayed_velocity.x, i, "x", "x##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .vx = edit.vx.val});
-                    if (imgui_double_input(edit.vy, displayed_velocity.y, i, "y", "y##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .vy = edit.vy.val});
-                    if (imgui_double_input(edit.vz, displayed_velocity.z, i, "z", "z##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .reference_index = edit.reference_index, .vz = edit.vz.val});
+                    if (imgui_double_input(edit.vx, displayed_velocity.x, i, "x", "x##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .vx = edit.vx.val});
+                    if (imgui_double_input(edit.vy, displayed_velocity.y, i, "y", "y##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .vy = edit.vy.val});
+                    if (imgui_double_input(edit.vz, displayed_velocity.z, i, "z", "z##velocity", 4, "m/s")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .reference_index = edit.reference_index, .vz = edit.vz.val});
 
                     ImGui::Spacing();
                     ImGui::Text("Speed: %.4e m/s", displayed_velocity.length());
@@ -589,14 +590,14 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                     ImGui::EndTable();
 
-                    if (edit.reference_index && snap->bodies[*edit.reference_index]) {
-                        const auto point_masses = to_point_masses(*snap);
+                    if (edit.reference_index && snap.bodies[*edit.reference_index]) {
+                        const auto point_masses = to_point_masses(snap);
                         const PointMass& self = *point_masses[i];
                         const PointMass& ref = *point_masses[*edit.reference_index];
 
                         // Membership is needed even when merging is off, to decide whether to show the checkbox at all
-                        const std::vector<std::size_t> members = members_of(snap->hierarchy, i);
-                        const bool mergeable = !members.empty() && can_merge(snap->hierarchy, i, edit.reference_index);
+                        const std::vector<std::size_t> members = members_of(snap.hierarchy, i);
+                        const bool mergeable = !members.empty() && can_merge(snap.hierarchy, i, edit.reference_index);
 
                         if (mergeable) {
                             ImGui::Checkbox("Include moons (system barycenter)", &ui_config::orbit_use_system_barycenter);
@@ -610,8 +611,8 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                             }
                         }
 
-                        if (snap->hierarchy.host[i] && !members.empty()) {
-                            const double hill = snap->hierarchy.hill_radius[i];
+                        if (snap.hierarchy.host[i] && !members.empty()) {
+                            const double hill = snap.hierarchy.hill_radius[i];
 
                             // Collapsed by default: Some celestial bodies may have many moons
                             if (ImGui::TreeNode("##moons", "Moons (%zu)", members.size())) {
@@ -630,9 +631,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                                 for (const auto& [distance, m] : by_distance) {
                                     if (std::isfinite(hill)) {
-                                        ImGui::Text("%s: %.3f r_H", snap->bodies[m]->name.c_str(), distance / hill);
+                                        ImGui::Text("%s: %.3f r_H", snap.bodies[m]->name.c_str(), distance / hill);
                                     } else {
-                                        ImGui::Text("%s", snap->bodies[m]->name.c_str());
+                                        ImGui::Text("%s", snap.bodies[m]->name.c_str());
                                     }
                                 }
 
@@ -641,7 +642,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                         }
 
                         const bool merged = mergeable && ui_config::orbit_use_system_barycenter;
-                        const PointMass system = merged ? system_barycenter(point_masses, snap->hierarchy, i) : self;
+                        const PointMass system = merged ? system_barycenter(point_masses, snap.hierarchy, i) : self;
                         const double mu = (system.mass + ref.mass) * config::GRAVITATIONAL_CONSTANT;
 
                         // Preview only (enabled state, readout); The simulation thread recomputes from the current state
@@ -663,7 +664,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                             } else {
                                 ImGui::SetTooltip(
                                     "Set the speed to circular around %s, keeping the orbital plane%s",
-                                    snap->bodies[*edit.reference_index]->name.c_str(), merged ? " (moons move along)" : ""
+                                    snap.bodies[*edit.reference_index]->name.c_str(), merged ? " (moons move along)" : ""
                                 );
                             }
                         }
@@ -719,9 +720,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 ImGui::Spacing();
 
-                if (imgui_double_input(edit.mass, body->mass, i, "Mass", "mass", 6, "kg")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .mass = edit.mass.val});
+                if (imgui_double_input(edit.mass, body->mass, i, "Mass", "mass", 6, "kg")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .mass = edit.mass.val});
 
-                if (imgui_double_input(edit.physical_radius_m, body->physical_radius_m, i, "Radius", "radius", 6, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .physical_radius_m = edit.physical_radius_m.val});
+                if (imgui_double_input(edit.physical_radius_m, body->physical_radius_m, i, "Radius", "radius", 6, "m")) ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .physical_radius_m = edit.physical_radius_m.val});
 
                 ImGui::EndDisabled();
 
@@ -742,7 +743,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 if (ImGui::Button(std::format("{}###copy_values", copy_values_label).c_str())) {
                     // Recompute reference_name (reference_index might have changed)
-                    const char* relative_name = edit.reference_index && snap->bodies[*edit.reference_index] ? snap->bodies[*edit.reference_index]->name.c_str() : "None (absolute)";
+                    const char* relative_name = edit.reference_index && snap.bodies[*edit.reference_index] ? snap.bodies[*edit.reference_index]->name.c_str() : "None (absolute)";
 
                     const str text = std::format(
                         "{}\n"
@@ -783,7 +784,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 if (!ui_config::view_3d) {
                     if (ImGui::Button(goto_label)) {
-                        ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+                        ui_config::followed_celestial_body_index = config::NO_BODY;
                         ui_config::view_offset_2d_m = {body->relative_position.x, body->relative_position.y};
                         cancel_camera_drag();
                     }
@@ -797,13 +798,13 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 ImGui::EndDisabled();
 
-                const bool is_center = config::center_celestial_body_index.load() == i;
+                const bool is_center = snap.center_index == i;
 
                 ImGui::BeginDisabled(is_center || !position_finite);
 
                 if (ImGui::Button(std::format("{}###Follow_StopFollowing", follow_label).c_str())) {
                     if (ui_config::followed_celestial_body_index == i) {
-                        ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+                        ui_config::followed_celestial_body_index = config::NO_BODY;
                     } else {
                         ui_config::followed_celestial_body_index = i;
                     }
@@ -833,7 +834,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                 );
 
                 if (ImGui::Button("Set origin")) {
-                    set_coordinate_origin(i);
+                    set_coordinate_origin(snap, i);
                 }
 
                 ImGui::TextUnformatted("Data");
@@ -887,7 +888,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                     ImGui::SameLine();
 
                     if (valid && (enter || save)) {
-                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .name = edit.rename_buffer});
+                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .name = edit.rename_buffer});
                         ImGui::CloseCurrentPopup();
                     } else if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                         ImGui::CloseCurrentPopup();
@@ -903,7 +904,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                 if (!edit.color_active) to_float3(body->color.value_or(WHITE), edit.color);
 
                 if (ImGui::ColorEdit3("##body_color", edit.color, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoTooltip)) {
-                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .color = to_color(edit.color)});
+                    ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .color = to_color(edit.color)});
                 }
 
                 edit.color_active = ImGui::IsItemActive(); // Must come right after ColorEdit3; Also true during picker drags
@@ -925,7 +926,7 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
 
                 if (confirm_delete_popup("Delete body?", std::format("Delete {}?", body->name),
                                          "Restoring a checkpoint brings it back if it existed then.", dark_mode)) {
-                    ui_data::simulation_command_queue.push(ui_data::DeleteBodyCommand{i});
+                    ui_data::simulation_command_queue.push(ui_data::DeleteBodyCommand{.i = i, .body_id = body_id});
                 }
 
                 ImGui::EndDisabled();
@@ -934,9 +935,9 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
                 if (const auto t = texture_row(body->texture_id, i)) {
                     // Changed this frame?
                     if (*t) {
-                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .texture_id = *t});
+                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .texture_id = *t});
                     } else {
-                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .clear_texture = true});
+                        ui_data::simulation_command_queue.push(ui_data::UpdateBodyCommand{.i = i, .body_id = body_id, .clear_texture = true});
                     }
                 }
             }
@@ -959,13 +960,13 @@ void ui_helpers::draw_planet_info(const std::shared_ptr<const ui_data::RenderSna
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
+void ui_helpers::draw_toolbar(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
     const double seconds = config::timer.seconds();
     const double years = simulated_years();
     const double simulation_speed = seconds > 0.0 ? years / seconds : 0.0;
 
-    const std::size_t center_i = config::center_celestial_body_index.load();
-    const str center_name = center_i < snap->bodies.size() && snap->bodies[center_i] ? snap->bodies[center_i]->name : "Absolute (inertial frame)";
+    const std::size_t center_i = snap.center_index;
+    const str center_name = center_i < snap.bodies.size() && snap.bodies[center_i] ? snap.bodies[center_i]->name : "Absolute (inertial frame)";
     const double target = runtime_config::target_simulation_speed.load();
     const str target_speed = target > 0.0 ? std::format("{:.3f} yr/s", target) : "Unlimited";
 
@@ -1039,7 +1040,7 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
 
             ImGui::TableSetColumnIndex(0);
             stat("TIME", std::format("{:.3f} yr", years));
-            const double t = static_cast<double>(snap->step) * runtime_config::time_step;
+            const double t = static_cast<double>(snap.step) * runtime_config::time_step;
 
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                 ImGui::SetTooltip(
@@ -1110,16 +1111,16 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
                 center_name.c_str(),
                 ImGuiComboFlags_HeightRegular
             )) {
-                const bool none_selected = center_i == config::NO_BODY_SELECTED;
+                const bool none_selected = center_i == config::NO_BODY;
 
                 if (ImGui::Selectable("Absolute (inertial frame)", none_selected) && !none_selected) {
-                    set_coordinate_origin(config::NO_BODY_SELECTED);
+                    set_coordinate_origin(snap, config::NO_BODY);
                 }
 
                 ImGui::Separator();
 
-                for (std::size_t i = 0; i < snap->bodies.size(); ++i) {
-                    const auto& body = snap->bodies[i];
+                for (std::size_t i = 0; i < snap.bodies.size(); ++i) {
+                    const auto& body = snap.bodies[i];
                     if (!body) continue;
 
                     ImGui::PushID(static_cast<int>(i));
@@ -1127,7 +1128,7 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
                     const bool already_selected = center_i == i;
 
                     if (body_selectable(body->name, already_selected, body->color) && !already_selected) {
-                        set_coordinate_origin(i);
+                        set_coordinate_origin(snap, i);
                     }
 
                     if (already_selected && ImGui::IsWindowAppearing()) {
@@ -1229,9 +1230,8 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
                 ui_config::view_3d = !ui_config::view_3d;
                 cancel_camera_drag();
 
-                const auto center = config::center_celestial_body_index.load();
-                if (ui_config::view_3d && center != config::NO_BODY_SELECTED) {
-                    ui_config::pending_camera_fit = center;
+                if (ui_config::view_3d && snap.center_index != config::NO_BODY) {
+                    ui_config::pending_camera_fit = snap.center_index;
                 }
             }
 
@@ -1299,7 +1299,7 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
 
 
                 const bool has_bodies = std::ranges::any_of(
-                    snap->bodies,
+                    snap.bodies,
                     [](const auto& body) {
                         return static_cast<bool>(body);
                     }
@@ -1313,7 +1313,7 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
                 ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
 
                 if (ImGui::MenuItem("Export history (CSV)")) {
-                    export_file(ui_config::csv_export_status, std::format("history_step{}.csv", snap->step), full_state_csv(snap), "text/csv");
+                    export_file(ui_config::csv_export_status, std::format("history_step{}.csv", snap.step), full_state_csv(snap), "text/csv");
                 }
 
                 ImGui::SetItemTooltip(
@@ -1329,10 +1329,10 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
 
                 status_line(ui_config::csv_export_status);
 
-                if (ImGui::MenuItem("Export state (JSON)", nullptr, false, snap != nullptr)) {
-                    std::optional<str> state = state_json(*snap);
+                if (ImGui::MenuItem("Export state (JSON)")) {
+                    std::optional<str> state = state_json(snap);
                     if (state) {
-                        export_file(ui_config::json_export_status, std::format("state_step{}.json", snap->step), *state, "application/json");
+                        export_file(ui_config::json_export_status, std::format("state_step{}.json", snap.step), *state, "application/json");
                     } else {
                         ui_config::json_export_status = {.text = "Export failed: non-finite body state", .failed = true};
                     }
@@ -1411,7 +1411,7 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
 
                 ImGui::EndDisabled();
 
-                if (ImGui::MenuItem("Create body...", nullptr, false, creation_allowed(*snap))) {
+                if (ImGui::MenuItem("Create body...", nullptr, false, creation_allowed(snap))) {
                     ui_config::show_create_body = true;
                 }
 
@@ -1522,8 +1522,8 @@ void ui_helpers::draw_toolbar(const std::shared_ptr<const ui_data::RenderSnapsho
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
-    if (!ui_config::show_checkpoints || !snap) return;
+void ui_helpers::draw_checkpoint_window(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
+    if (!ui_config::show_checkpoints) return;
 
     imgui_style_setup(dark_mode);
 
@@ -1542,10 +1542,10 @@ void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::Ren
 
         bool open_rename_popup = false;
 
-        const bool has_checkpoints = !snap->checkpoints.empty();
+        const bool has_checkpoints = !snap.checkpoints.empty();
 
         if (std::ranges::none_of(
-            snap->checkpoints,
+            snap.checkpoints,
             [&](const auto& checkpoint) {
                 return checkpoint.id == selected_id;
             }
@@ -1576,7 +1576,7 @@ void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::Ren
             ImVec2(0.0f, 200.0f),
             ImGuiChildFlags_Borders
         )) {
-            for (const auto& checkpoint : snap->checkpoints) {
+            for (const auto& checkpoint : snap.checkpoints) {
                 ImGui::PushID(std::format("checkpoint_{}", checkpoint.id).c_str());
 
                 // The fixed suffix keeps the widget ID stable when its label changes.
@@ -1647,7 +1647,7 @@ void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::Ren
             const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape);
 
             if (!busy && valid && (enter || save)) {
-                ui_data::simulation_command_queue.push(ui_data::RenameCheckpoint{rename_id, str(rename_buffer)});
+                ui_data::simulation_command_queue.push(ui_data::RenameCheckpoint{.id = rename_id, .new_label = str(rename_buffer)});
 
                 ImGui::CloseCurrentPopup();
             } else if (cancel || escape) {
@@ -1673,14 +1673,14 @@ void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::Ren
             ImGui::OpenPopup("Delete checkpoint?");
         }
 
-        const auto selected = std::ranges::find(snap->checkpoints, selected_id, &ui_data::CheckpointInfo::id);
-        const str question = selected != snap->checkpoints.end() ? std::format("Delete \"{}\"?", selected->label) : "Delete checkpoint?";
+        const auto selected = std::ranges::find(snap.checkpoints, selected_id, &ui_data::CheckpointInfo::id);
+        const str question = selected != snap.checkpoints.end() ? std::format("Delete \"{}\"?", selected->label) : "Delete checkpoint?";
 
         if (confirm_delete_popup("Delete checkpoint?", question, "This cannot be undone.", dark_mode)) {
             ui_data::simulation_command_queue.push(ui_data::DeleteCheckpoint{selected_id});
 
             // Keep the selection in place: The entry just above (ID 0 is first and protected, so it exists)
-            selected_id = selected != snap->checkpoints.begin() && selected != snap->checkpoints.end()
+            selected_id = selected != snap.checkpoints.begin() && selected != snap.checkpoints.end()
                               ? std::prev(selected)->id
                               : 0;
         }
@@ -1696,8 +1696,8 @@ void ui_helpers::draw_checkpoint_window(const std::shared_ptr<const ui_data::Ren
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
-    if (!ui_config::show_diagnostics || !snap) return;
+void ui_helpers::draw_diagnostics_window(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
+    if (!ui_config::show_diagnostics) return;
 
     imgui_style_setup(dark_mode);
 
@@ -1761,16 +1761,16 @@ void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::Re
             ImGui::TableSetColumnIndex(0);
             ImGui::TextUnformatted("Total");
             ImGui::TableSetColumnIndex(1);
-            number(snap->total_energy);
+            number(snap.total_energy);
             ImGui::TableSetColumnIndex(2);
-            number(snap->baseline_energy);
+            number(snap.baseline_energy);
             ImGui::TableSetColumnIndex(3);
-            number(snap->energy_drift);
+            number(snap.energy_drift);
 
             ImGui::EndTable();
         }
 
-        const double magnitude = std::abs(snap->total_energy);
+        const double magnitude = std::abs(snap.total_energy);
         const double resolution = std::nextafter(magnitude, std::numeric_limits<double>::infinity()) - magnitude;
         const str resolution_text = std::isfinite(resolution) ? std::format("{:.6e} J", resolution) : "N/A";
 
@@ -1788,21 +1788,21 @@ void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::Re
         vector_table(
             "##diagnostics_momentum",
             "Baseline",
-            snap->linear_momentum,
-            snap->baseline_linear_momentum,
-            snap->momentum_drift
+            snap.linear_momentum,
+            snap.baseline_linear_momentum,
+            snap.momentum_drift
         );
 
         ImGui::Spacing();
         ImGui::SeparatorText("Barycenter (m)");
 
-        if (snap->barycenter_valid) {
+        if (snap.barycenter_valid) {
             vector_table(
                 "##diagnostics_barycenter",
                 "Expected",
-                snap->barycenter,
-                snap->expected_barycenter,
-                snap->barycenter_drift
+                snap.barycenter,
+                snap.expected_barycenter,
+                snap.barycenter_drift
             );
         } else {
             ImGui::TextDisabled("Barycenter unavailable for this state.");
@@ -1818,8 +1818,8 @@ void ui_helpers::draw_diagnostics_window(const std::shared_ptr<const ui_data::Re
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
-    if (!ui_config::show_create_body || !snap) return;
+void ui_helpers::draw_create_body_window(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
+    if (!ui_config::show_create_body) return;
 
     auto& draft = ui_config::create_body_draft;
 
@@ -1845,14 +1845,14 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
         imgui_draft_double_input(draft.radius_m, "Radius", "radius", 6, "m", properties_label_width, field_width);
         ImGui::ColorEdit3("Color", draft.color, ImGuiColorEditFlags_NoInputs);
 
-        if (const auto t = texture_row(draft.texture_id, config::NO_BODY_SELECTED)) {
+        if (const auto t = texture_row(draft.texture_id, config::NO_BODY)) {
             draft.texture_id = *t;
         }
 
         // Reference
         ImGui::Separator();
-        reference_combo(*snap, draft.reference_index, std::nullopt, "Relative to:", "##create_reference");
-        const ui_data::RenderSnapshot::Body* reference = draft.reference_index && snap->bodies[*draft.reference_index] ? &*snap->bodies[*draft.reference_index] : nullptr;
+        reference_combo(snap, draft.reference_index, std::nullopt, "Relative to:", "##create_reference");
+        const ui_data::RenderSnapshot::Body* reference = draft.reference_index && snap.bodies[*draft.reference_index] ? &*snap.bodies[*draft.reference_index] : nullptr;
 
         // Position / velocity table
         if (ImGui::BeginTable("CreatePositionVelocity", 2)) {
@@ -1906,7 +1906,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
             }
         }
 
-        const auto mu = create_draft_mu(*snap);
+        const auto mu = create_draft_mu(snap);
 
         if (mu && reference) {
             // Reference is implied anyway
@@ -1927,7 +1927,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
                     ImGui::Text("Apoapsis: %.4e m", apo);
                     ImGui::Text("Period: %s", time_units::format_duration(el->orbital_period, 3).c_str());
 
-                    const double r_H = snap->hierarchy.hill_radius[*draft.reference_index];
+                    const double r_H = snap.hierarchy.hill_radius[*draft.reference_index];
                     if (std::isfinite(r_H) && r_H > 0.0) {
                         ImGui::Text("Apoapsis: %.3f r_H", apo / r_H);
                         if (apo > 0.5 * r_H) {
@@ -1960,7 +1960,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
 
         // First problem wins; nullptr = the draft can be created
         const auto validation_problem = [&]() -> const char* {
-            if (!creation_allowed(*snap)) return "No free slot (or reduced interaction set)";
+            if (!creation_allowed(snap)) return "No free slot (or reduced interaction set)";
             if (is_blank(draft.name)) return "Name is empty";
             if (!std::isfinite(draft.mass)) return "Mass must be finite";
             if (!std::isfinite(draft.radius_m) || draft.radius_m < 0) return "Radius must be finite and >= 0";
@@ -1998,9 +1998,7 @@ void ui_helpers::draw_create_body_window(const std::shared_ptr<const ui_data::Re
     imgui_style_cleanup();
 }
 
-void ui_helpers::draw_scene_context_menu(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
-    if (!snap) return;
-
+void ui_helpers::draw_scene_context_menu(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
     if (ui_config::scene_context_menu_requested) {
         ImGui::OpenPopup("##scene_context"); // Opens at the current mouse position
         ui_config::scene_context_menu_requested = false;
@@ -2008,21 +2006,21 @@ void ui_helpers::draw_scene_context_menu(const std::shared_ptr<const ui_data::Re
 
     imgui_style_setup(dark_mode);
     if (ImGui::BeginPopup("##scene_context")) {
-        const bool allowed = creation_allowed(*snap);
+        const bool allowed = creation_allowed(snap);
         auto& draft = ui_config::create_body_draft;
 
         if (ImGui::MenuItem("Create body here", nullptr, false, allowed)) {
-            if (set_draft_xy_from_snapshot_point(*snap, ui_config::scene_context_menu_point_m)) {
+            if (set_draft_xy_from_snapshot_point(snap, ui_config::scene_context_menu_point_m)) {
                 ui_config::show_create_body = true;
             }
         }
 
-        if (const auto i = ui_config::scene_context_menu_body; i && snap->bodies[*i]) {
-            if (ImGui::MenuItem(std::format("Create body orbiting {}", snap->bodies[*i]->name).c_str(), nullptr, false, allowed)) {
+        if (const auto i = ui_config::scene_context_menu_body; i && snap.bodies[*i]) {
+            if (ImGui::MenuItem(std::format("Create body orbiting {}", snap.bodies[*i]->name).c_str(), nullptr, false, allowed)) {
                 draft.reference_index = *i;
                 draft.velocity = circular_orbit_velocity(
                     draft.position,
-                    config::GRAVITATIONAL_CONSTANT * (snap->bodies[*i]->mass + draft.mass)
+                    config::GRAVITATIONAL_CONSTANT * (snap.bodies[*i]->mass + draft.mass)
                 ).velocity;
                 ui_config::show_create_body = true;
             }

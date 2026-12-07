@@ -7,11 +7,11 @@
 #include <fstream>
 #include <imgui.h>
 #include <iostream>
-#include <memory>
 #include <optional>
 #include <raylib.h>
 #include <rlgl.h>
 #include <system_error>
+#include "celestial_bodies.hpp"
 #include "orbital_elements.hpp"
 
 #include "screen_utils.hpp"
@@ -31,7 +31,7 @@ namespace {
 
         if (ui_config::followed_celestial_body_index == i) {
             // Stop following like the existing "Stop following" action does
-            ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+            ui_config::followed_celestial_body_index = config::NO_BODY;
         }
 
         ui_helpers::forget_graph_body(i);
@@ -46,7 +46,7 @@ namespace {
 }
 
 Vec3 ui_helpers::snapshot_origin_absolute(const ui_data::RenderSnapshot& snap) {
-    const std::size_t center_index = config::center_celestial_body_index.load();
+    const std::size_t center_index = snap.center_index;
 
     return center_index < NUM_CELESTIAL_BODIES && snap.bodies[center_index] ? snap.bodies[center_index]->absolute_position : Vec3{0, 0, 0};
 }
@@ -92,8 +92,8 @@ void ui_helpers::cancel_placement() {
 
 namespace {
     // Cursor on the placement plane (snapshot-relative meters); z = ghost z
-    std::optional<Vec3> cursor_placement_point(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-        const auto ghost = ui_helpers::create_ghost_preview_position(*snap);
+    std::optional<Vec3> cursor_placement_point(const ui_data::RenderSnapshot& snap) {
+        const auto ghost = ui_helpers::create_ghost_preview_position(snap);
         if (!ghost) return std::nullopt; // Window closed, no origin, reference missing
 
         if (ui_config::view_3d) {
@@ -107,7 +107,7 @@ namespace {
     }
 }
 
-void ui_helpers::handle_placement_input(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
+void ui_helpers::handle_placement_input(const ui_data::RenderSnapshot& snap) {
     using enum ui_config::BodyPlacementState;
     auto& state = ui_config::body_placement_state;
 
@@ -142,8 +142,8 @@ void ui_helpers::handle_placement_input(const std::shared_ptr<const ui_data::Ren
 
     if (state == armed) {
         if (!ImGui::GetIO().WantCaptureMouse && in_viewport && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if (point && set_draft_xy_from_snapshot_point(*snap, {point->x, point->y})) {
-                ui_config::placement_press_px = {mx, my};
+            if (point && set_draft_xy_from_snapshot_point(snap, {point->x, point->y})) {
+                ui_config::placement_press_px = {.x = mx, .y = my};
                 state = dragging;
             }
         }
@@ -158,8 +158,8 @@ void ui_helpers::handle_placement_input(const std::shared_ptr<const ui_data::Ren
 
     if (is_drag && point) {
         // Measured from the ghost's current position: It moves with the reference while the sim runs
-        if (const auto anchor = create_ghost_preview_position(*snap)) {
-            const double tau = placement_tau(*snap);
+        if (const auto anchor = create_ghost_preview_position(snap)) {
+            const double tau = placement_tau(snap);
             draft.velocity.x = (point->x - anchor->x) / tau;
             draft.velocity.y = (point->y - anchor->y) / tau;
         }
@@ -226,7 +226,7 @@ void ui_helpers::reset_view_offsets() {
 void ui_helpers::reset_view() {
     config::SCALING = config::ORIGINAL_SCALING;
 
-    ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+    ui_config::followed_celestial_body_index = config::NO_BODY;
     reset_view_offsets();
 
     if (ui_config::view_3d) {
@@ -237,22 +237,20 @@ void ui_helpers::reset_view() {
     }
 }
 
-void ui_helpers::set_coordinate_origin(const std::size_t index) {
-    config::center_celestial_body_index.store(index);
+void ui_helpers::set_coordinate_origin(const ui_data::RenderSnapshot& snap, const std::size_t index) {
+    config::center_body_id.store(index < NUM_CELESTIAL_BODIES && snap.bodies[index] ? snap.bodies[index]->id : config::NO_BODY_ID);
 
-    ui_config::pending_camera_fit = index != config::NO_BODY_SELECTED ? std::optional{index} : std::nullopt;
+    ui_config::pending_camera_fit = index != config::NO_BODY ? std::optional{index} : std::nullopt;
 
-    ui_config::followed_celestial_body_index = config::NO_BODY_SELECTED;
+    ui_config::followed_celestial_body_index = config::NO_BODY;
 
     reset_view_offsets();
     config::republish_needed = true;
 }
 
-void ui_helpers::sync_body_identities(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
-    if (!snap) return;
-
+void ui_helpers::sync_body_identities(const ui_data::RenderSnapshot& snap) {
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-        const std::uint64_t current = snap->bodies[i] ? snap->bodies[i]->id : config::NO_BODY_ID;
+        const std::uint64_t current = snap.bodies[i] ? snap.bodies[i]->id : config::NO_BODY_ID;
 
         if (ui_config::seen_body_ids_initialized && ui_config::seen_body_ids[i] != config::NO_BODY_ID && // a body was in this slot
             ui_config::seen_body_ids[i] != current) {

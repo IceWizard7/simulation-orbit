@@ -179,9 +179,9 @@ namespace {
         for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
             if (simulation::celestial_bodies.enabled[i]) {
                 result[i] = PointMass{
-                    simulation::celestial_bodies.position(i),
-                    simulation::celestial_bodies.velocity(i),
-                    simulation::celestial_bodies.gravitational_masses[i] / config::GRAVITATIONAL_CONSTANT
+                    .position = simulation::celestial_bodies.position(i),
+                    .velocity = simulation::celestial_bodies.velocity(i),
+                    .mass     = simulation::celestial_bodies.gravitational_masses[i] / config::GRAVITATIONAL_CONSTANT
                 };
             }
         }
@@ -206,6 +206,7 @@ namespace {
 
             if (cmd.i >= NUM_CELESTIAL_BODIES) return;
             if (!simulation::celestial_bodies.enabled[cmd.i]) return;
+            if (simulation::celestial_bodies.body_ids[cmd.i] != cmd.body_id) return;
 
             if (cmd.reference_index) {
                 if (*cmd.reference_index >= NUM_CELESTIAL_BODIES || *cmd.reference_index == cmd.i || !simulation::celestial_bodies.enabled[*cmd.reference_index]) {
@@ -351,6 +352,10 @@ namespace {
         }
 
         void apply(const ui_data::DeleteBodyCommand& cmd) {
+            if (cmd.i >= NUM_CELESTIAL_BODIES) return;
+            if (!simulation::celestial_bodies.enabled[cmd.i]) return;
+            if (simulation::celestial_bodies.body_ids[cmd.i] != cmd.body_id) return;
+
             if (simulation::delete_body(cmd.i)) {
                 bodies_changed = true;
                 physical_edit = true;
@@ -580,7 +585,7 @@ std::optional<std::size_t> simulation::create_body(const ui_data::CreateBodyComm
         return false;
     };
 
-    if (coincides(position, config::NO_BODY_SELECTED)) return std::nullopt;
+    if (coincides(position, config::NO_BODY)) return std::nullopt;
 
     // Free slot for the new (custom) body
     std::optional<std::size_t> slot;
@@ -645,11 +650,6 @@ bool simulation::delete_body(const std::size_t i) {
     celestial_bodies.enabled[i] = false;
     clear_orbit_history(i);
 
-    // The coordinate origin must not stay on a (frozen) deleted body
-    if (config::center_celestial_body_index.load() == i) {
-        config::center_celestial_body_index = config::NO_BODY_SELECTED;
-    }
-
     // Rebuild the pairs
     force_pairs::initialize_all_pairs(celestial_bodies);
     force_pairs::set_interaction_set(planetary_systems);
@@ -674,7 +674,7 @@ void simulation::save_orbit_points() {
 
         if (step % orbit_center_reference_sample_every_steps == 0) {
             auto& center_reference_history = orbit_center_reference_history[i];
-            center_reference_history.push_back({step, celestial_bodies.position(i)});
+            center_reference_history.push_back({.step = step, .position = celestial_bodies.position(i)});
 
             if (center_reference_history.size() > orbit_center_reference_max_points) {
                 center_reference_history.pop_front();
@@ -704,7 +704,7 @@ void simulation::save_orbit_points() {
                          || step - history.back().step >= orbit_max_gap_steps;
         if (!due) continue;
 
-        history.push_back({step, celestial_bodies.position(i)});
+        history.push_back({.step = step, .position = celestial_bodies.position(i)});
         orbit_turn_since_sample[i] = 0.0;
 
         if (history.size() > config::ORBIT_MAX_POINTS) {
@@ -1020,6 +1020,9 @@ Accelerations simulation::compute_accelerations() {
         };
         const double distance = separation.length();
         const Vec3 first_to_second_direction = separation / distance;
+
+        // Do not risk any rounding changes by moving the scope; Leave the variable here
+        // ReSharper disable once CppTooWideScope
         const double distance_squared = distance * distance;
 
         // Evaluate each Newtonian pair once
@@ -1093,26 +1096,37 @@ void simulation::simulate_step() {
 void simulation::publish_snapshot() {
     auto snap = std::make_shared<ui_data::RenderSnapshot>();
 
-    std::size_t center_index = config::center_celestial_body_index.load();
+    const std::uint64_t center_id = config::center_body_id.load();
+    std::size_t center_index = config::NO_BODY;
 
-    if (center_index != config::NO_BODY_SELECTED && (center_index >= NUM_CELESTIAL_BODIES || !celestial_bodies.enabled[center_index])) {
-        // Origin slot went away (restore/import/race)
-        // Reset to inertial frame, but don't clobber a newer choice the renderer stored meanwhile
-        std::size_t expected = center_index;
-        config::center_celestial_body_index.compare_exchange_strong(expected, config::NO_BODY_SELECTED);
-        center_index = config::NO_BODY_SELECTED;
+    if (center_id != config::NO_BODY_ID) {
+        for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
+            if (celestial_bodies.enabled[i] && celestial_bodies.body_ids[i] == center_id) {
+                center_index = i;
+                break;
+            }
+        }
+
+        if (center_index == config::NO_BODY) {
+            // Body is gone (delete/restore/import); keep a newer renderer choice
+            std::uint64_t expected = center_id;
+            config::center_body_id.compare_exchange_strong(expected, config::NO_BODY_ID);
+        }
     }
 
     snap->center_index = center_index;
-    const bool has_center_body = center_index != config::NO_BODY_SELECTED;
+    const bool has_center_body = center_index != config::NO_BODY;
 
     snap->step = config::steps_simulated.load();
-    const Vec3 center = has_center_body ? celestial_bodies.position(snap->center_index) : Vec3{0, 0, 0};
+
+    static std::uint64_t next_publication = 1;
+    snap->publication = next_publication++;
 
     // Computed first: the trails below decide by it which center history they may use
     snap->hierarchy = compute_hierarchy(current_point_masses());
     orbit_sampling_host = snap->hierarchy.host;
 
+    const Vec3 center = has_center_body ? celestial_bodies.position(snap->center_index) : Vec3{0, 0, 0};
     std::size_t max_used = 0;
 
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
@@ -1265,8 +1279,9 @@ void simulation::save_checkpoint() {
         state.vy[i] = celestial_bodies.vel_y[i];
         state.vz[i] = celestial_bodies.vel_z[i];
 
-        state.enabled[i] = celestial_bodies.enabled[i];
         state.physical_radius_m[i] = celestial_bodies.physical_radius_m[i];
+        state.enabled[i] = celestial_bodies.enabled[i];
+        state.rendering_visible[i] = celestial_bodies.rendering_visible[i];
 
         state.gravitational_masses[i] = celestial_bodies.gravitational_masses[i];
         state.original_gravitational_masses[i] = celestial_bodies.original_gravitational_masses[i];
@@ -1330,6 +1345,7 @@ bool simulation::load_checkpoint(const std::uint64_t id) {
 
         celestial_bodies.physical_radius_m[i] = checkpoint.physical_radius_m[i];
         celestial_bodies.enabled[i] = checkpoint.enabled[i];
+        celestial_bodies.rendering_visible[i] = checkpoint.rendering_visible[i];
 
         celestial_bodies.gravitational_masses[i] = checkpoint.gravitational_masses[i];
         celestial_bodies.original_gravitational_masses[i] = checkpoint.original_gravitational_masses[i];
@@ -1384,9 +1400,6 @@ std::optional<std::uint64_t> simulation::import_state(const ui_data::ImportState
     state.label = cmd.label;
     std::ranges::fill(state.enabled, false); // Bodies not in the file stay disabled
 
-    // Not part of checkpoints: Applied after the restore below
-    std::vector<std::pair<std::size_t, bool>> visibility;
-
     std::size_t next_custom_slot = NUM_CATALOG_BODIES; // The parser allows at most MAX_CUSTOM_BODIES
 
     for (const auto& body : cmd.bodies) {
@@ -1394,6 +1407,7 @@ std::optional<std::uint64_t> simulation::import_state(const ui_data::ImportState
         const std::size_t i = catalog ? *body.catalog_index : next_custom_slot++;
 
         state.enabled[i] = true;
+        state.rendering_visible[i] = body.visible;
         state.body_ids[i] = catalog ? i : celestial_bodies.next_body_id++; // Custom: fresh ID, never reused
         state.names[i] = body.name;
 
@@ -1434,8 +1448,6 @@ std::optional<std::uint64_t> simulation::import_state(const ui_data::ImportState
         if (body.color) {
             state.colors[i] = body.color->value_or(catalog ? initial->colors[i] : config::CUSTOM_BODY_DEFAULT_COLOR);
         }
-
-        visibility.emplace_back(i, body.visible);
     }
 
     state.steps_simulated = cmd.steps_simulated;
@@ -1445,10 +1457,6 @@ std::optional<std::uint64_t> simulation::import_state(const ui_data::ImportState
     const std::size_t id = checkpoints.back().id;
 
     if (!load_checkpoint(id)) return std::nullopt;
-
-    for (const auto& [i, visible] : visibility) {
-        celestial_bodies.rendering_visible[i] = visible;
-    }
 
     return id;
 }

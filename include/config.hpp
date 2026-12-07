@@ -124,10 +124,10 @@ namespace config {
     inline ImFont* imgui_ui_font;
     inline ImFont* imgui_ui_font_small;
 
-    inline constexpr std::size_t NO_BODY_SELECTED = NUM_CELESTIAL_BODIES;
+    inline constexpr std::size_t NO_BODY = NUM_CELESTIAL_BODIES;
     inline constexpr std::uint64_t NO_BODY_ID = std::numeric_limits<std::uint64_t>::max();
 
-    inline std::atomic<std::size_t> center_celestial_body_index = 0; // 0 -> sun
+    inline std::atomic<std::uint64_t> center_body_id = 0; // 0 = Sun; NO_BODY_ID = inertial frame
     inline std::array<std::atomic<bool>, NUM_CELESTIAL_BODIES> planet_info_display_index{};
 
     [[nodiscard]] inline bool is_planet_info_selected(const std::size_t i) {

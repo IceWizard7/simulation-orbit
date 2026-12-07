@@ -10,7 +10,6 @@
 #include <implot.h>
 #include <iterator>
 #include <limits>
-#include <memory>
 #include <numbers>
 #include <optional>
 #include <raylib.h>
@@ -19,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "celestial_bodies.hpp"
 #include "graph_history.hpp"
 #include "hierarchy.hpp"
 #include "orbital_elements.hpp"
@@ -60,42 +60,42 @@ namespace {
     };
 
     constexpr std::array QUANTITIES{
-        QuantityInfo{GraphQuantity::time, "Time", "%.4g s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::steps, "Steps", "%.0f", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::position_x, "Position x", "%.4g m", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::position_y, "Position y", "%.4g m", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::position_z, "Position z", "%.4g m", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::distance, "Distance", "%.4g m", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::velocity_x, "Velocity x", "%.4g m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::velocity_y, "Velocity y", "%.4g m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::velocity_z, "Velocity z", "%.4g m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::speed, "Speed", "%.4g m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::radial_speed, "Radial speed", "%.4g m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::acceleration_x, "Acceleration x", "%.4g m/s^2", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::acceleration_y, "Acceleration y", "%.4g m/s^2", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::acceleration_z, "Acceleration z", "%.4g m/s^2", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::acceleration, "Acceleration", "%.4g m/s^2", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::mass, "Mass", "%.4g kg", QuantitySelectionUse::body_only},
-        QuantityInfo{GraphQuantity::body_kinetic_energy, "Body kinetic energy", "%.4g J", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::body_momentum, "Body momentum", "%.4g kg m/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::angular_momentum, "Spec. angular momentum", "%.6g m^2/s", QuantitySelectionUse::optional_reference},
-        QuantityInfo{GraphQuantity::semi_major_axis, "Semi-major axis a", "%.6g m", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::semi_minor_axis, "Semi-minor axis b", "%.6g m", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::eccentricity, "Eccentricity e", "%.6g", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::linear_eccentricity, "Linear eccentricity c", "%.6g m", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::orbital_period, "Orbital period τ", "%.6g s", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::inclination, "Inclination i", "%.4g deg", QuantitySelectionUse::required_reference},
-        QuantityInfo{GraphQuantity::energy, "Total energy", "%.6g J", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::kinetic_energy, "Total kinetic energy", "%.6g J", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::potential_energy, "Total potential energy", "%.6g J", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::energy_drift, "Energy drift", "%.4g J", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::relative_energy_drift, "Relative energy drift", "%.4g", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::momentum_x, "Momentum x", "%.4g kg m/s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::momentum_y, "Momentum y", "%.4g kg m/s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::momentum_z, "Momentum z", "%.4g kg m/s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::momentum, "Momentum", "%.4g kg m/s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::momentum_drift, "Momentum drift", "%.4g kg m/s", QuantitySelectionUse::none},
-        QuantityInfo{GraphQuantity::barycenter_drift, "Barycenter drift", "%.4g m", QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::time, .name = "Time", .format = "%.4g s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::steps, .name = "Steps", .format = "%.0f", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::position_x, .name = "Position x", .format = "%.4g m", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::position_y, .name = "Position y", .format = "%.4g m", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::position_z, .name = "Position z", .format = "%.4g m", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::distance, .name = "Distance", .format = "%.4g m", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::velocity_x, .name = "Velocity x", .format = "%.4g m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::velocity_y, .name = "Velocity y", .format = "%.4g m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::velocity_z, .name = "Velocity z", .format = "%.4g m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::speed, .name = "Speed", .format = "%.4g m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::radial_speed, .name = "Radial speed", .format = "%.4g m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::acceleration_x, .name = "Acceleration x", .format = "%.4g m/s^2", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::acceleration_y, .name = "Acceleration y", .format = "%.4g m/s^2", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::acceleration_z, .name = "Acceleration z", .format = "%.4g m/s^2", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::acceleration, .name = "Acceleration", .format = "%.4g m/s^2", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::mass, .name = "Mass", .format = "%.4g kg", .selection_use = QuantitySelectionUse::body_only},
+        QuantityInfo{.quantity = GraphQuantity::body_kinetic_energy, .name = "Body kinetic energy", .format = "%.4g J", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::body_momentum, .name = "Body momentum", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::angular_momentum, .name = "Spec. angular momentum", .format = "%.6g m^2/s", .selection_use = QuantitySelectionUse::optional_reference},
+        QuantityInfo{.quantity = GraphQuantity::semi_major_axis, .name = "Semi-major axis a", .format = "%.6g m", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::semi_minor_axis, .name = "Semi-minor axis b", .format = "%.6g m", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::eccentricity, .name = "Eccentricity e", .format = "%.6g", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::linear_eccentricity, .name = "Linear eccentricity c", .format = "%.6g m", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::orbital_period, .name = "Orbital period τ", .format = "%.6g s", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::inclination, .name = "Inclination i", .format = "%.4g deg", .selection_use = QuantitySelectionUse::required_reference},
+        QuantityInfo{.quantity = GraphQuantity::energy, .name = "Total energy", .format = "%.6g J", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::kinetic_energy, .name = "Total kinetic energy", .format = "%.6g J", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::potential_energy, .name = "Total potential energy", .format = "%.6g J", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::energy_drift, .name = "Energy drift", .format = "%.4g J", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::relative_energy_drift, .name = "Relative energy drift", .format = "%.4g", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::momentum_x, .name = "Momentum x", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::momentum_y, .name = "Momentum y", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::momentum_z, .name = "Momentum z", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::momentum, .name = "Momentum", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::momentum_drift, .name = "Momentum drift", .format = "%.4g kg m/s", .selection_use = QuantitySelectionUse::none},
+        QuantityInfo{.quantity = GraphQuantity::barycenter_drift, .name = "Barycenter drift", .format = "%.4g m", .selection_use = QuantitySelectionUse::none},
     };
 
     // Compile time check (correct order and all used in QUANTITIES)
@@ -124,15 +124,13 @@ namespace {
         return current && current->id == s.body_id[i];
     }
 
-    double evaluate(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphSample& s, const GraphQuantity quantity, const std::size_t body, const std::optional<std::size_t>& reference, const bool merge_moons) {
+    double evaluate(const ui_data::RenderSnapshot& snap, const GraphSample& s, const GraphQuantity quantity, const std::size_t body, const std::optional<std::size_t>& reference, const bool merge_moons) {
         constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 
-        if (!snap) return NaN;
-
         const auto& item = info(quantity);
-        if (item.uses_body() && !same_body(*snap, s, body)) return NaN;
+        if (item.uses_body() && !same_body(snap, s, body)) return NaN;
         if (item.selection_use == QuantitySelectionUse::required_reference && !reference) return NaN;
-        if (item.uses_reference() && reference && !same_body(*snap, s, *reference)) return NaN;
+        if (item.uses_reference() && reference && !same_body(snap, s, *reference)) return NaN;
 
         const Vec3 position = reference ? s.position[body] - s.position[*reference] : s.position[body];
         const Vec3 velocity = reference ? s.velocity[body] - s.velocity[*reference] : s.velocity[body];
@@ -265,7 +263,7 @@ namespace {
     std::vector<GraphWindow> graph_windows;
     std::size_t next_graph_id = 1;
 
-    bool is_unbound(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphSample& s, const GraphWindow& w) {
+    bool is_unbound(const ui_data::RenderSnapshot& snap, const GraphSample& s, const GraphWindow& w) {
         if (!is_orbital_element(w.x) && !is_orbital_element(w.y)) return false;
 
         const auto value = [&](const GraphQuantity q) {
@@ -276,9 +274,7 @@ namespace {
         return !std::isfinite(value(GraphQuantity::semi_major_axis)) && std::isfinite(value(GraphQuantity::eccentricity));
     }
 
-    void sync(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, GraphWindow& w) {
-        if (!snap) return;
-
+    void sync(const ui_data::RenderSnapshot& snap, GraphWindow& w) {
         simulation::graph_history.read([&](const std::span<const GraphSample> samples, const std::uint64_t generation, const step_t every_steps) {
             w.every_steps = every_steps;
 
@@ -319,7 +315,7 @@ namespace {
 
                 // Check one body; keep it if its period is the shortest so far
                 const auto consider = [&](const std::size_t i) {
-                    if (!same_body(*snap, latest, i)) return;
+                    if (!same_body(snap, latest, i)) return;
 
                     const double tau = own_period(latest, i);
                     if (std::isfinite(tau) && !(tau >= w.fastest_period)) {
@@ -334,8 +330,8 @@ namespace {
                 };
 
                 if (is_global(w.x) || is_global(w.y)) {
-                    for (std::size_t i = 0; i < snap->bodies.size(); i++) {
-                        if (snap->bodies[i]) consider(i); // only populated (enabled) bodies
+                    for (std::size_t i = 0; i < snap.bodies.size(); i++) {
+                        if (snap.bodies[i]) consider(i); // only populated (enabled) bodies
                     }
                 } else {
                     consider(w.body);
@@ -363,11 +359,11 @@ namespace {
         return changed;
     }
 
-    bool body_list(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const std::optional<std::size_t>& selected, const std::optional<std::size_t>& excluded, std::size_t& result) {
+    bool body_list(const ui_data::RenderSnapshot& snap, const std::optional<std::size_t>& selected, const std::optional<std::size_t>& excluded, std::size_t& result) {
         bool changed = false;
 
-        for (std::size_t i = 0; i < snap->bodies.size(); i++) {
-            const auto& candidate = snap->bodies[i];
+        for (std::size_t i = 0; i < snap.bodies.size(); i++) {
+            const auto& candidate = snap.bodies[i];
             if (!candidate || i == excluded) continue;
 
             ImGui::PushID(static_cast<int>(i));
@@ -383,8 +379,8 @@ namespace {
         return changed;
     }
 
-    str body_name(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const std::size_t i) {
-        return snap->bodies[i] ? snap->bodies[i]->name : "N/A";
+    str body_name(const ui_data::RenderSnapshot& snap, const std::size_t i) {
+        return snap.bodies[i] ? snap.bodies[i]->name : "N/A";
     }
 
     // Signature fixed by ImPlotFormatter (void*, not const void*): ImPlot passes user_data back unchanged
@@ -417,11 +413,11 @@ namespace {
     }
 
     // Moons that would currently merge with w.body
-    std::vector<std::size_t> system_members(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphWindow& w) {
-        return can_merge(snap->hierarchy, w.body, w.reference) ? members_of(snap->hierarchy, w.body) : std::vector<std::size_t>{};
+    std::vector<std::size_t> system_members(const ui_data::RenderSnapshot& snap, const GraphWindow& w) {
+        return can_merge(snap.hierarchy, w.body, w.reference) ? members_of(snap.hierarchy, w.body) : std::vector<std::size_t>{};
     }
 
-    str axis_label(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphWindow& w, const GraphQuantity q) {
+    str axis_label(const ui_data::RenderSnapshot& snap, const GraphWindow& w, const GraphQuantity q) {
         const QuantityInfo& item = info(q);
 
         if (!item.uses_body()) {
@@ -437,7 +433,7 @@ namespace {
     }
 
     // One row per cached point; NaN separators (segment breaks) become a segment counter, other NaN values empty fields
-    str graph_csv(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphWindow& w) {
+    str graph_csv(const ui_data::RenderSnapshot& snap, const GraphWindow& w) {
         const auto field = [](const double v) { return std::isfinite(v) ? std::format("{}", v) : str{}; };
 
         str out = std::format("simulated_seconds,segment,{},{}\n",
@@ -504,7 +500,7 @@ namespace {
         return buffer;
     }
 
-    void draw_controls(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, GraphWindow& w) {
+    void draw_controls(const ui_data::RenderSnapshot& snap, GraphWindow& w) {
         ImGui::TextUnformatted("X axis");
         ImGui::SetNextItemWidth(-FLT_MIN);
         w.rebuild |= quantity_combo("##x", w.x);
@@ -572,9 +568,9 @@ namespace {
         }
 
         if (ImGui::Button("CSV")) {
-            const str filename = std::format("graph{}_step{}.csv", w.id, snap->step);
+            const str filename = std::format("graph{}_step{}.csv", w.id, snap.step);
             const auto saved = ui_helpers::save_user_file(filename, graph_csv(snap, w), "text/csv");
-            w.export_status = {saved ? std::format("Saved: {}", *saved) : "Export failed", !saved};
+            w.export_status = {.text = saved ? std::format("Saved: {}", *saved) : "Export failed", .failed = !saved};
         }
         ImGui::SameLine();
         if (ImGui::Button("PNG")) w.capture_requested = true;
@@ -606,11 +602,11 @@ namespace {
         }
     }
 
-    ImVec4 graph_color(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const GraphWindow& w) {
+    ImVec4 graph_color(const ui_data::RenderSnapshot& snap, const GraphWindow& w) {
         const bool shows_body = info(w.x).uses_body() || info(w.y).uses_body();
 
-        if (shows_body && snap->bodies[w.body] && snap->bodies[w.body]->color) {
-            return ImGui::ColorConvertU32ToFloat4(ui_helpers::to_imgui_color(*snap->bodies[w.body]->color));
+        if (shows_body && snap.bodies[w.body] && snap.bodies[w.body]->color) {
+            return ImGui::ColorConvertU32ToFloat4(ui_helpers::to_imgui_color(*snap.bodies[w.body]->color));
         }
 
         return ImGui::GetStyleColorVec4(ImGuiCol_Text);
@@ -698,7 +694,7 @@ namespace {
         ImPlot::PopPlotClipRect();
     }
 
-    void draw_plot(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, GraphWindow& w) {
+    void draw_plot(const ui_data::RenderSnapshot& snap, GraphWindow& w) {
         // Auto-fit locks the axes, so the first zoom or drag has to switch it off before BeginPlot
         const bool user_moved_view = ImGui::GetIO().MouseWheel != 0.0f
                                      || ImGui::IsMouseDragging(ImGuiMouseButton_Left)
@@ -761,8 +757,8 @@ namespace {
                 const ImVec2 min = ImGui::GetItemRectMin();
                 const ImVec2 max = ImGui::GetItemRectMax();
                 pending_capture = PendingCapture{
-                    .rect      = {min.x, min.y, max.x - min.x, max.y - min.y},
-                    .filename  = std::format("graph{}_step{}.png", w.id, snap->step),
+                    .rect      = {.x = min.x, .y = min.y, .width = max.x - min.x, .height = max.y - min.y},
+                    .filename  = std::format("graph{}_step{}.png", w.id, snap.step),
                     .window_id = w.id,
                 };
                 w.capture_requested = false;
@@ -772,7 +768,7 @@ namespace {
         ImPlot::PopStyleVar(3);
     }
 
-    void draw_graph_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, GraphWindow& w) {
+    void draw_graph_window(const ui_data::RenderSnapshot& snap, GraphWindow& w) {
         constexpr ImVec2 WINDOW_SIZE(620.0f, 340.0f);
         constexpr float CONTROLS_WIDTH = 170.0f;
 
@@ -807,12 +803,10 @@ namespace {
     }
 }
 
-void ui_helpers::open_graph_window(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const std::optional<std::size_t> body, const std::optional<std::size_t> reference) {
-    if (!snap) return;
-
-    // NO_BODY_SELECTED (= size) is rejected by the range check
+void ui_helpers::open_graph_window(const ui_data::RenderSnapshot& snap, const std::optional<std::size_t> body, const std::optional<std::size_t> reference) {
+    // NO_BODY (= size) is rejected by the range check
     const auto populated = [&](const std::size_t i) {
-        return i < snap->bodies.size() && snap->bodies[i].has_value();
+        return i < snap.bodies.size() && snap.bodies[i].has_value();
     };
 
     GraphWindow w;
@@ -822,16 +816,16 @@ void ui_helpers::open_graph_window(const std::shared_ptr<const ui_data::RenderSn
     } else if (populated(ui_config::followed_celestial_body_index)) {
         w.body = ui_config::followed_celestial_body_index;
     } else {
-        const auto first = std::ranges::find_if(snap->bodies, [](const auto& candidate) { return candidate.has_value(); });
-        if (first == snap->bodies.end()) return;
-        w.body = static_cast<std::size_t>(first - snap->bodies.begin());
+        const auto first = std::ranges::find_if(snap.bodies, [](const auto& candidate) { return candidate.has_value(); });
+        if (first == snap.bodies.end()) return;
+        w.body = static_cast<std::size_t>(first - snap.bodies.begin());
     }
 
     // Reference: explicit request, else whatever the body currently orbits (roots stay inertial)
     if (reference && *reference != w.body && populated(*reference)) {
         w.reference = reference;
     } else {
-        w.reference = snap->hierarchy.host[w.body];
+        w.reference = snap.hierarchy.host[w.body];
     }
 
     w.merge_moons = ui_config::orbit_use_system_barycenter; // Initially
@@ -839,8 +833,8 @@ void ui_helpers::open_graph_window(const std::shared_ptr<const ui_data::RenderSn
     graph_windows.push_back(std::move(w));
 }
 
-void ui_helpers::draw_graph_windows(const std::shared_ptr<const ui_data::RenderSnapshot>& snap, const bool dark_mode) {
-    if (!snap || graph_windows.empty()) return;
+void ui_helpers::draw_graph_windows(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
+    if (graph_windows.empty()) return;
 
     imgui_style_setup(dark_mode);
 
@@ -901,7 +895,7 @@ std::optional<ConicSectionPath> ui_helpers::create_ghost_conic_section_path(cons
     return sample_conic_section(draft.position, draft.velocity, *mu, CONIC_SAMPLES, max_distance);
 }
 
-str ui_helpers::full_state_csv(const std::shared_ptr<const ui_data::RenderSnapshot>& snap) {
+str ui_helpers::full_state_csv(const ui_data::RenderSnapshot& snap) {
     str out;
     const auto put = std::back_inserter(out);
 
@@ -919,7 +913,7 @@ str ui_helpers::full_state_csv(const std::shared_ptr<const ui_data::RenderSnapsh
         }
 
         const auto name_of = [&](const std::uint64_t id) -> str {
-            for (const auto& body : snap->bodies) {
+            for (const auto& body : snap.bodies) {
                 if (body && body->id == id) {
                     return body->name;
                 }
@@ -987,8 +981,8 @@ void ui_helpers::capture_pending_graph() {
     ImageCrop(
         &image,
         {
-            std::round(capture.rect.x * sx), std::round(capture.rect.y * sy),
-            std::round(capture.rect.width * sx), std::round(capture.rect.height * sy)
+            .x     = std::round(capture.rect.x * sx), .y          = std::round(capture.rect.y * sy),
+            .width = std::round(capture.rect.width * sx), .height = std::round(capture.rect.height * sy)
         }
     );
 
@@ -1005,7 +999,7 @@ void ui_helpers::capture_pending_graph() {
     // The window may have been closed in the meantime
     for (GraphWindow& w : graph_windows) {
         if (w.id == capture.window_id) {
-            w.export_status = {saved ? std::format("Saved: {}", *saved) : "PNG export failed", !saved};
+            w.export_status = {.text = saved ? std::format("Saved: {}", *saved) : "PNG export failed", .failed = !saved};
         }
     }
 }

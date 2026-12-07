@@ -6,6 +6,7 @@
 #include <rlImGui.h>
 #include <thread>
 
+#include "celestial_bodies.hpp"
 #include "config.hpp"
 #include "force_pairs.hpp"
 #include "planet_visual.hpp"
@@ -53,7 +54,7 @@ int main(const int argc, char* argv[]) {
 
     for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; ++i) {
         if (simulation::celestial_bodies.enabled[i]) {
-            config::center_celestial_body_index = i;
+            config::center_body_id = simulation::celestial_bodies.body_ids[i];
             break;
         }
     }
