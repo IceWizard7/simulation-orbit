@@ -222,6 +222,8 @@ Full help: `./cmake-build-release/simulation-orbit --help` (or `-h OPTION` for o
 | `--simd`                   | Platform-specific SIMD kernel                                                        | off (browser: on)   |
 | `--no-simd`                | Explicitly disable platform-specific SIMD optimizations (web)                        | off                 |
 
+Each option may be given only once, except `--disable-body`, which can be repeated.
+
 Examples:
 
 ```bash

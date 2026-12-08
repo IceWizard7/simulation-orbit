@@ -12,6 +12,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -444,26 +445,29 @@ int runtime_config::parse_cli_args(int argc, char* argv[], CelestialBodies& cele
         }
 
         print_logo();
-        std::cout << "    For detailed help on an option, use -h OPTION or --help OPTION.\n"
-            << "    Example: " << invocation << " -h --speed\n\n";
 
-        std::cout << "    -v, --version                                 Show version                                                                                             [default: off]\n";
-        std::cout << "    -h, --help [optional: OPTION (str)]           Show the overview or detailed help for one option                                                        [default: off]\n";
-        std::cout << "        --years [YEARS (number)]                  Configure total simulation time, -1 for unlimited                                                        [default: -1]\n";
-        std::cout << "        --dt [SECONDS (int)]                      Configure time step                                                                                      [default: 900]\n";
-        std::cout << "        --headless                                Run without raylib window                                                                                [default: off]\n";
-        std::cout << "        --speed [YEARS_PER_SECOND (number)]       Target simulation speed in years per second, -1 for unlimited                                            [default: -1, browser: 1]\n";
-        std::cout << "        --sample-every-seconds [SECONDS (int)]    Set the physical sampling interval. Must be a multiple of --dt                                           [default: none]\n";
-        std::cout << "        --csv [PATH (str)]                        Set CSV path for export of positions and velocities                                                      [default: none]\n";
-        std::cout << "        --csv-live                                Stream CSV rows during simulation instead of writing at the end                                          [default: off]\n";
-        std::cout << "        --j2                                      Enable planetary oblateness (J2) perturbation on satellites                                              [default: off]\n";
-        std::cout << "        --body-set [SET (str)]                    Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [default: \"all\"]\n";
-        std::cout << R"(            choices:    ["all", "planets", "dwarf", "planet-systems"])" << '\n';
-        std::cout << "        --disable-body [NAME (str)]               Disable a catalog body, repeatable                                                                       [default: none]\n";
-        std::cout << "        --interaction-set [SET (str)]             Enable only a subset of all interactions                                                                 [default: \"full\"]\n";
-        std::cout << R"(            choices:    ["full", "no-moon-moon", "same-system-moons", "local-moon-systems", "parent-sun-only"])" << '\n';
-        std::cout << "        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off, browser: on]\n";
-        std::cout << "        --no-simd                                 Explicitly disable platform-specific SIMD optimizations (web)                                            [default: off]\n";
+        std::cout << R"(    For detailed help on an option, use -h OPTION or --help OPTION.
+    Example: )" << invocation << R"( -h --speed
+    Each option may be given only once, except --disable-body.
+
+    -v, --version                                 Show version                                                                                             [default: off]
+    -h, --help [optional: OPTION (str)]           Show the overview or detailed help for one option                                                        [default: off]
+        --years [YEARS (number)]                  Configure total simulation time, -1 for unlimited                                                        [default: -1]
+        --dt [SECONDS (int)]                      Configure time step                                                                                      [default: 900]
+        --headless                                Run without raylib window                                                                                [default: off]
+        --speed [YEARS_PER_SECOND (number)]       Target simulation speed in years per second, -1 for unlimited                                            [default: -1, browser: 1]
+        --sample-every-seconds [SECONDS (int)]    Set the physical sampling interval. Must be a multiple of --dt                                           [default: none]
+        --csv [PATH (str)]                        Set CSV path for export of positions and velocities                                                      [default: none]
+        --csv-live                                Stream CSV rows during simulation instead of writing at the end                                          [default: off]
+        --j2                                      Enable planetary oblateness (J2) perturbation on satellites                                              [default: off]
+        --body-set [SET (str)]                    Enable only a subset of the available celestial bodies, planet-systems uses barycentric approximation    [default: "all"]
+            choices:    ["all", "planets", "dwarf", "planet-systems"]
+        --disable-body [NAME (str)]               Disable a catalog body, repeatable                                                                       [default: none]
+        --interaction-set [SET (str)]             Enable only a subset of all interactions                                                                 [default: "full"]
+            choices:    ["full", "no-moon-moon", "same-system-moons", "local-moon-systems", "parent-sun-only"]
+        --simd                                    Use platform-specific SIMD optimizations                                                                 [default: off, browser: on]
+        --no-simd                                 Explicitly disable platform-specific SIMD optimizations (web)                                            [default: off]
+)";
         exit_immediately = true;
         return 0;
     }
@@ -481,8 +485,17 @@ int runtime_config::parse_cli_args(int argc, char* argv[], CelestialBodies& cele
 
     update_body_set(celestial_bodies);
 
+    std::set<str> supplied_args;
+    const std::set<str> repeatable_args{"--disable-body"};
+
     for (int i = 1; i < argc; i++) {
         str arg = argv[i];
+
+        // Reject repeated options (except repeatable ones)
+        if (!repeatable_args.contains(arg) && !supplied_args.insert(arg).second) {
+            std::cerr << std::format("Error: {} was already supplied.\n", arg);
+            return 1;
+        }
 
         if (arg == "--headless") {
             headless = true;
