@@ -14,7 +14,7 @@ public:
 
     Vec2() = default;
 
-    Vec2(const double x, const double y) : x(x), y(y) {
+    inline Vec2(const double x, const double y) : x(x), y(y) {
     }
 };
 
@@ -27,66 +27,66 @@ public:
 
     Vec3() = default;
 
-    Vec3(const double x, const double y, const double z) : x(x), y(y), z(z) {
+    inline Vec3(const double x, const double y, const double z) : x(x), y(y), z(z) {
     }
 
     bool operator==(const Vec3&) const = default;
 
-    bool is_finite() const {
+    inline bool is_finite() const {
         return std::isfinite(x) && std::isfinite(y) && std::isfinite(z);
     }
 
-    Vec3 operator+(const Vec3& v) const {
+    inline Vec3 operator+(const Vec3& v) const {
         return {x + v.x, y + v.y, z + v.z};
     }
 
-    Vec3 operator-(const Vec3& v) const {
+    inline Vec3 operator-(const Vec3& v) const {
         return {x - v.x, y - v.y, z - v.z};
     }
 
-    Vec3 operator*(const double step) const {
+    inline Vec3 operator*(const double step) const {
         return {x * step, y * step, z * step};
     }
 
-    Vec3 operator/(const double step) const {
+    inline Vec3 operator/(const double step) const {
         return {x / step, y / step, z / step};
     }
 
-    Vec3& operator+=(const Vec3& v) {
+    inline Vec3& operator+=(const Vec3& v) {
         x += v.x;
         y += v.y;
         z += v.z;
         return *this;
     }
 
-    Vec3& operator-=(const Vec3& v) {
+    inline Vec3& operator-=(const Vec3& v) {
         x -= v.x;
         y -= v.y;
         z -= v.z;
         return *this;
     }
 
-    [[nodiscard]] double length() const {
+    [[nodiscard]] inline double length() const {
         return sqrt(x * x + y * y + z * z);
     }
 
-    [[nodiscard]] double dot(const Vec3& v) const {
+    [[nodiscard]] inline double dot(const Vec3& v) const {
         return x * v.x + y * v.y + z * v.z;
     }
 
-    [[nodiscard]] str to_string() const {
+    [[nodiscard]] inline str to_string() const {
         return std::format("[{:.2e}, {:.2e}, {:.2e}]", x, y, z);
     }
 
-    [[nodiscard]] str to_exact_string() const {
+    [[nodiscard]] inline str to_exact_string() const {
         return std::format("[{}, {}, {}]", x, y, z);
     }
 
-    [[nodiscard]] Vec2 to_vec2() const {
+    [[nodiscard]] inline Vec2 to_vec2() const {
         return {x, y};
     }
 
-    [[nodiscard]] Vec3 cross(const Vec3& v) const {
+    [[nodiscard]] inline Vec3 cross(const Vec3& v) const {
         return {y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x};
     }
 };
