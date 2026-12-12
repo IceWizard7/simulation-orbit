@@ -46,7 +46,8 @@ jobs:
         -DCMAKE_C_COMPILER=clang-20 \
         -DCMAKE_CXX_COMPILER=clang++-20 \
         -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-20 \
-        -DCMAKE_CXX_FLAGS=-stdlib=libc++
+        -DCMAKE_CXX_FLAGS=-stdlib=libc++ \
+        -DCMAKE_CXX_STDLIB_MODULES_JSON=/usr/lib/llvm-20/lib/libc++.modules.json
 
     - name: Build
       # Build your program with the given configuration

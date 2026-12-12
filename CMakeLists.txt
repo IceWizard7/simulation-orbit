@@ -207,10 +207,17 @@ if(APPLE AND USE_SYSTEM_RAYLIB)
     )
 endif()
 
-# Enable the optimizations only for native release builds (emcc also uses Clang; -mcpu=native is meaningless for wasm)
+# Enable the optimizations only for native release builds (emcc also uses Clang; native CPU flags are meaningless for wasm)
+# Clang spells the flag differently per architecture: -mcpu on ARM, -march on x86
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+    set(NATIVE_CPU_FLAG -mcpu=native)
+else()
+    set(NATIVE_CPU_FLAG -march=native)
+endif()
+
 target_compile_options(simulation-orbit PRIVATE
         $<$<AND:$<CONFIG:Release>,$<CXX_COMPILER_ID:AppleClang,Clang>,$<NOT:$<BOOL:${EMSCRIPTEN}>>>:
         -O3
-        -mcpu=native
+        ${NATIVE_CPU_FLAG}
         >
 )

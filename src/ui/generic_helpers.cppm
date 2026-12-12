@@ -1,16 +1,12 @@
 module;
 
-#include <algorithm> // TODO: NEEDED?
 #include <array>  // IWYU pragma: keep
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <imgui.h>
 #include <iostream>
 #include <optional>
-#include <raylib.h>
 #include <rlgl.h>
 #include <system_error>
 
@@ -107,7 +103,7 @@ export namespace ui_helpers {
 
         for (std::size_t k = 0; k < snap.bodies.size(); k++) {
             if (snap.bodies[k]) {
-                result[k] = PointMass{snap.bodies[k]->absolute_position, snap.bodies[k]->velocity, snap.bodies[k]->mass};
+                result[k] = PointMass{.position = snap.bodies[k]->absolute_position, .velocity = snap.bodies[k]->velocity, .mass = snap.bodies[k]->mass};
             }
         }
 
