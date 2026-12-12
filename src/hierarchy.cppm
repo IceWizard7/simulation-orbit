@@ -1,16 +1,25 @@
-#include "hierarchy.hpp"
+module;
 
 #include <algorithm>
 #include <cstddef>
 #include <functional>
-#include <limits>
 #include <optional>
-#include <span>
-#include <vector>
+#include <ranges>  // IWYU pragma: keep
+#include <set>  // IWYU pragma: keep
 
-#include "orbital_elements.hpp"
+export module orbit.hierarchy;
 
-bool orbits(const Hierarchy& h, std::size_t i, const std::size_t ancestor) {
+import orbit.celestial_bodies;
+import orbit.orbital_elements;
+import orbit.vectors;
+
+export struct Hierarchy {
+    std::array<std::optional<std::size_t>, NUM_CELESTIAL_BODIES> host; // empty = top level ("root")
+    std::array<double, NUM_CELESTIAL_BODIES> hill_radius{}; // +inf for roots, NaN for disabled/negative-mass slots
+};
+
+// Does i orbit ancestor, directly or through intermediate hosts (ex. moon of a moon)?
+export bool orbits(const Hierarchy& h, std::size_t i, const std::size_t ancestor) {
     // Terminates: every host is strictly heavier, so the chain can't loop
     while (h.host[i]) {
         i = *h.host[i];
@@ -20,7 +29,8 @@ bool orbits(const Hierarchy& h, std::size_t i, const std::size_t ancestor) {
     return false;
 }
 
-std::size_t depth(const Hierarchy& h, std::size_t i) {
+// 0 = root, 1 = orbits a root (planet), 2 = moon, ...
+export std::size_t depth(const Hierarchy& h, std::size_t i) {
     // Terminates: every host is strictly heavier, so the chain can't loop
     std::size_t d = 0;
 
@@ -32,7 +42,7 @@ std::size_t depth(const Hierarchy& h, std::size_t i) {
     return d;
 }
 
-Hierarchy compute_hierarchy(const std::span<const std::optional<PointMass>> bodies) {
+export Hierarchy compute_hierarchy(const std::span<const std::optional<PointMass>> bodies) {
     Hierarchy h;
     h.hill_radius.fill(std::numeric_limits<double>::quiet_NaN()); // Fill with disabled value (NaN)
 
@@ -68,7 +78,7 @@ Hierarchy compute_hierarchy(const std::span<const std::optional<PointMass>> bodi
 }
 
 // Everything currently orbiting planet (also moons of moons)
-std::vector<std::size_t> members_of(const Hierarchy& h, const std::size_t planet) {
+export std::vector<std::size_t> members_of(const Hierarchy& h, const std::size_t planet) {
     std::vector<std::size_t> members;
     for (std::size_t c = 0; c < h.host.size(); c++) {
         if (c != planet && orbits(h, c, planet)) members.push_back(c); // also skips disabled slots
@@ -76,12 +86,14 @@ std::vector<std::size_t> members_of(const Hierarchy& h, const std::size_t planet
     return members;
 }
 
-bool can_merge(const Hierarchy& h, const std::size_t planet, const std::optional<std::size_t> reference) {
+// Merging planet with its satellites removes their wobble from planet's orbit around reference
+// No orbit to clean up for a root; a reference inside planet's own system can't be merged with it
+export bool can_merge(const Hierarchy& h, const std::size_t planet, const std::optional<std::size_t> reference) {
     return h.host[planet].has_value() && !(reference && orbits(h, *reference, planet));
 }
 
-// Planet + its current satellites as one mass-weighted point; empty slots = disabled bodies
-PointMass system_barycenter(const std::span<const std::optional<PointMass>> bodies, const Hierarchy& h, const std::size_t planet) {
+// planet + members_of(...) as one mass-weighted point
+export PointMass system_barycenter(const std::span<const std::optional<PointMass>> bodies, const Hierarchy& h, const std::size_t planet) {
     const PointMass& p = *bodies[planet];
 
     Vec3 weighted_position = p.position * p.mass;
@@ -96,5 +108,5 @@ PointMass system_barycenter(const std::span<const std::optional<PointMass>> bodi
 
     if (!(mass > 0.0)) return p;
 
-    return {weighted_position / mass, weighted_velocity / mass, mass};
+    return {.position = weighted_position / mass, .velocity = weighted_velocity / mass, .mass = mass};
 }

@@ -1,21 +1,26 @@
+module;
+
 #include <algorithm>
-#include <array>
+#include <array>  // IWYU pragma: keep
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <imgui.h>
 #include <raylib.h>
-#include <vector>
-
+#include <vector>  // IWYU pragma: keep
 #include <optional>
-#include "celestial_bodies.hpp"
-#include "orbital_elements.hpp"
-#include "screen_utils.hpp"
-#include "time_units.hpp"
-#include "ui.hpp"
 
-// 2d only
+export module orbit.ui.render_2d;
+
+import orbit.celestial_bodies;
+import orbit.orbital_elements;
+import orbit.ui.shared;
+import orbit.time_units;
+import orbit.ui.imgui_helpers;
+import orbit.ui.generic_helpers;
+import orbit.ui.graphs;
+import orbit.ui.windows;
 
 namespace {
     using namespace ui_data;
@@ -180,33 +185,6 @@ namespace {
             ImDrawFlags_None,
             2.0f
         );
-    }
-
-    void draw_planets_2d(const RenderSnapshot& snap) {
-        const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_2d(snap);
-
-        // Draw moons first, then planets
-        for (const bool draw_moons : {true, false}) {
-            // snap.bodies positions are already relative to the center body (see publish_snapshot)
-            for (std::size_t i = 0; i < snap.bodies.size(); i++) {
-                if (is_moon(snap, i) != draw_moons) continue;
-
-                const auto& body = snap.bodies[i];
-                if (!body || !body->rendering_visible || !body->color) continue;
-
-                const double radius_px = body_radius_pixels_2d(*body);
-                const Vector2 pos = to_raylib(body->relative_position, ui_config::get_2d_offset(snap));
-
-                if (!circle_intersects_viewport(pos, radius_px)) continue;
-
-                DrawCircleV(pos, static_cast<float>(radius_px), *body->color);
-
-                const Vector2 text_pos = {.x = pos.x - 10, .y = pos.y - 10};
-                if (hovered_body_i && i == *hovered_body_i) {
-                    draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
-                }
-            }
-        }
     }
 
     bool clip_segment_2d(Vec3& start, Vec3& end, const RenderSnapshot& snap) {
@@ -398,9 +376,7 @@ namespace {
     }
 }
 
-// Shared 2d
-
-std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const RenderSnapshot& snap) {
+export std::optional<std::size_t> pick_body_at_mouse_2d(const RenderSnapshot& snap) {
     const auto [mx, my] = GetMousePosition();
 
     std::optional<std::size_t> best;
@@ -448,7 +424,36 @@ std::optional<std::size_t> ui_helpers::pick_body_at_mouse_2d(const RenderSnapsho
     return best;
 }
 
-bool ui_helpers::mouse_on_create_ghost_2d(const RenderSnapshot& snap) {
+namespace {
+    void draw_planets_2d(const RenderSnapshot& snap) {
+        const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_2d(snap);
+
+        // Draw moons first, then planets
+        for (const bool draw_moons : {true, false}) {
+            // snap.bodies positions are already relative to the center body (see publish_snapshot)
+            for (std::size_t i = 0; i < snap.bodies.size(); i++) {
+                if (is_moon(snap, i) != draw_moons) continue;
+
+                const auto& body = snap.bodies[i];
+                if (!body || !body->rendering_visible || !body->color) continue;
+
+                const double radius_px = body_radius_pixels_2d(*body);
+                const Vector2 pos = to_raylib(body->relative_position, ui_config::get_2d_offset(snap));
+
+                if (!circle_intersects_viewport(pos, radius_px)) continue;
+
+                DrawCircleV(pos, static_cast<float>(radius_px), *body->color);
+
+                const Vector2 text_pos = {.x = pos.x - 10, .y = pos.y - 10};
+                if (hovered_body_i && i == *hovered_body_i) {
+                    draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
+                }
+            }
+        }
+    }
+}
+
+export bool mouse_on_create_ghost_2d(const RenderSnapshot& snap) {
     const auto ghost = make_create_ghost(snap);
     if (!ghost) return false;
 
@@ -460,7 +465,7 @@ bool ui_helpers::mouse_on_create_ghost_2d(const RenderSnapshot& snap) {
     return (mx - x) * (mx - x) + (my - y) * (my - y) <= r * r;
 }
 
-void ui_helpers::draw_2d(const RenderSnapshot& snap) {
+export void draw_2d(const RenderSnapshot& snap) {
     draw_orbits_2d(snap);
     draw_planets_2d(snap);
     draw_create_ghost_2d(snap);

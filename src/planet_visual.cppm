@@ -1,9 +1,15 @@
-#include "planet_visual.hpp"
+module;
 
-#include <cmath>
+#include <optional>  // IWYU pragma: keep
 #include <raylib.h>
+#include <cmath>
+#include <raylib.h> // TODO: CAN WE DELETE?
 
-Mesh make_equirectangular_sphere_mesh(const float radius, const int rings, const int slices) {
+export module orbit.planet_visual;
+
+import orbit.utils;
+
+export Mesh make_equirectangular_sphere_mesh(const float radius, const int rings, const int slices) {
     // builds a custom textured sphere mesh for planet maps
     Mesh mesh{};
 
@@ -65,46 +71,58 @@ Mesh make_equirectangular_sphere_mesh(const float radius, const int rings, const
     return mesh;
 }
 
-void PlanetVisual::load_planet_visual() {
-    if (loaded || !texture_path.has_value()) return;
+export class PlanetVisual {
+public:
+    Model model{};
+    Texture2D texture{};
+    std::optional<str> texture_path;
+    bool loaded = false;
+    bool failed = false; // Decode/upload failed; !loaded && !failed && texture_path = still loading
 
-    const Image image = LoadImage(texture_path->c_str());
-    upload_planet_visual(image);
-    UnloadImage(image); // the GPU has its own copy now
-}
+    // Renderer thread only (needs the GL context): Mesh + Texture from an already decoded image
+    // The caller keeps ownership of `image`; an empty image (failed decode) logs and leaves the body untextured
+    void upload_planet_visual(const Image& image) {
+        if (loaded || !texture_path.has_value()) return;
 
-void PlanetVisual::upload_planet_visual(const Image& image) {
-    if (loaded || !texture_path.has_value()) return;
+        model = LoadModelFromMesh(make_equirectangular_sphere_mesh(1.0f, 64, 128));
+        texture = image.data != nullptr ? LoadTextureFromImage(image) : Texture2D{};
 
-    model = LoadModelFromMesh(make_equirectangular_sphere_mesh(1.0f, 64, 128));
-    texture = image.data != nullptr ? LoadTextureFromImage(image) : Texture2D{};
+        if (texture.id == 0 || model.materials == nullptr) {
+            failed = true;
+            TraceLog(LOG_ERROR, "Could not load planet texture: %s", texture_path->c_str());
+            if (texture.id != 0) UnloadTexture(texture);
+            UnloadModel(model);
+            model = {};
+            texture = {};
+            return;
+        }
 
-    if (texture.id == 0 || model.materials == nullptr) {
-        failed = true;
-        TraceLog(LOG_ERROR, "Could not load planet texture: %s", texture_path->c_str());
-        if (texture.id != 0) UnloadTexture(texture);
-        UnloadModel(model);
-        model = {};
-        texture = {};
-        return;
+        GenTextureMipmaps(&texture); // generate textures for far-away rendering
+        SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR); // smooth sampling between pixels
+        SetTextureWrap(texture, TEXTURE_WRAP_CLAMP); // clamp pixels [0, 1] instead of repeating the opposite side
+        SetMaterialTexture(&model.materials[0], MATERIAL_MAP_ALBEDO, texture);
+
+        failed = false;
+        loaded = true;
     }
 
-    GenTextureMipmaps(&texture); // generate textures for far-away rendering
-    SetTextureFilter(texture, TEXTURE_FILTER_TRILINEAR); // smooth sampling between pixels
-    SetTextureWrap(texture, TEXTURE_WRAP_CLAMP); // clamp pixels [0, 1] instead of repeating the opposite side
-    SetMaterialTexture(&model.materials[0], MATERIAL_MAP_ALBEDO, texture);
+    // Synchronous decode + upload (used where no loading screen runs, ex. the web build)
+    void load_planet_visual() {
+        if (loaded || !texture_path.has_value()) return;
 
-    failed = false;
-    loaded = true;
-}
+        const Image image = LoadImage(texture_path->c_str());
+        upload_planet_visual(image);
+        UnloadImage(image); // the GPU has its own copy now
+    }
 
-void PlanetVisual::unload_planet_visual() {
-    if (!loaded) return;
+    void unload_planet_visual() {
+        if (!loaded) return;
 
-    UnloadTexture(texture);
-    UnloadModel(model);
+        UnloadTexture(texture);
+        UnloadModel(model);
 
-    texture = {};
-    model = {};
-    loaded = false;
-}
+        texture = {};
+        model = {};
+        loaded = false;
+    }
+};

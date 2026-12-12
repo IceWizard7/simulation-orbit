@@ -1,3 +1,5 @@
+module;
+
 #include <algorithm>
 #include <array>
 #include <cfloat>
@@ -13,18 +15,21 @@
 #include <numbers>
 #include <optional>
 #include <raylib.h>
-#include <span>
-#include <unordered_map>
+#include <span>  // IWYU pragma: keep
+#include <unordered_map>  // IWYU pragma: keep
 #include <utility>
-#include <vector>
+#include <vector>  // IWYU pragma: keep
 
-#include "celestial_bodies.hpp"
-#include "graph_history.hpp"
-#include "hierarchy.hpp"
-#include "orbital_elements.hpp"
-#include "simulation.hpp"
-#include "time_units.hpp"
-#include "ui.hpp"
+export module orbit.ui.graphs;
+
+import orbit.ui.shared;
+import orbit.celestial_bodies;
+import orbit.graph_history;
+import orbit.hierarchy;
+import orbit.orbital_elements;
+import orbit.time_units;
+import orbit.ui.generic_helpers;
+import orbit.ui.imgui_helpers;
 
 namespace {
     enum class GraphQuantity {
@@ -155,7 +160,7 @@ namespace {
                                           ? system_barycenter(masses, s.hierarchy, body)
                                           : *masses[body];
 
-            const double mu = (orbiter.mass + ref.mass) * config::GRAVITATIONAL_CONSTANT;
+            const double mu = (orbiter.mass + ref.mass) * GRAVITATIONAL_CONSTANT;
             const auto orbit = orbital_elements(orbiter.position - ref.position, orbiter.velocity - ref.velocity, mu);
             return orbit ? *orbit.*field : NaN;
         };
@@ -211,7 +216,7 @@ namespace {
         const std::optional<std::size_t> host = s.hierarchy.host[i];
         if (!host) return std::numeric_limits<double>::quiet_NaN(); // root (ex. the Sun) or disabled slot
 
-        const double mu = (s.mass[i] + s.mass[*host]) * config::GRAVITATIONAL_CONSTANT;
+        const double mu = (s.mass[i] + s.mass[*host]) * GRAVITATIONAL_CONSTANT;
         const auto orbit = orbital_elements(
             s.position[i] - s.position[*host],
             s.velocity[i] - s.velocity[*host],
@@ -803,203 +808,238 @@ namespace {
     }
 }
 
-void ui_helpers::open_graph_window(const ui_data::RenderSnapshot& snap, const std::optional<std::size_t> body, const std::optional<std::size_t> reference) {
-    // NO_BODY (= size) is rejected by the range check
-    const auto populated = [&](const std::size_t i) {
-        return i < snap.bodies.size() && snap.bodies[i].has_value();
-    };
-
-    GraphWindow w;
-
-    if (body && populated(*body)) {
-        w.body = *body;
-    } else if (populated(ui_config::followed_celestial_body_index)) {
-        w.body = ui_config::followed_celestial_body_index;
-    } else {
-        const auto first = std::ranges::find_if(snap.bodies, [](const auto& candidate) { return candidate.has_value(); });
-        if (first == snap.bodies.end()) return;
-        w.body = static_cast<std::size_t>(first - snap.bodies.begin());
-    }
-
-    // Reference: explicit request, else whatever the body currently orbits (roots stay inertial)
-    if (reference && *reference != w.body && populated(*reference)) {
-        w.reference = reference;
-    } else {
-        w.reference = snap.hierarchy.host[w.body];
-    }
-
-    w.merge_moons = ui_config::orbit_use_system_barycenter; // Initially
-    w.id = next_graph_id++;
-    graph_windows.push_back(std::move(w));
-}
-
-void ui_helpers::draw_graph_windows(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
-    if (graph_windows.empty()) return;
-
-    imgui_style_setup(dark_mode);
-
-    for (GraphWindow& w : graph_windows) {
-        sync(snap, w);
-        draw_graph_window(snap, w);
-    }
-
-    imgui_style_cleanup();
-
-    std::erase_if(graph_windows, [](const GraphWindow& w) { return !w.open; });
-}
-
-void ui_helpers::forget_graph_body(const std::size_t i) {
-    for (auto& w : graph_windows) {
-        // Body is gone: Close the window
-        if (w.body == i) w.open = false;
-
-        // Body is gone: Reset reference of that window & rebuild
-        if (w.reference == i) {
-            w.reference = std::nullopt;
-            w.rebuild = true;
-        }
-    }
-}
-
-std::optional<double> ui_helpers::create_draft_mu(const ui_data::RenderSnapshot& snap) {
-    const auto& draft = ui_config::create_body_draft;
-    if (!draft.reference_index || !snap.bodies[*draft.reference_index]) return std::nullopt;
-
-    const double mu = config::GRAVITATIONAL_CONSTANT * (snap.bodies[*draft.reference_index]->mass + draft.mass);
-    return std::isfinite(mu) && mu > 0.0 ? std::optional{mu} : std::nullopt;
-}
-
-double ui_helpers::placement_tau(const ui_data::RenderSnapshot& snap) {
-    constexpr double FALLBACK_TAU = 86'400.0; // None / invalid: No host, arbitrary 1 day
-
-    const auto mu = create_draft_mu(snap);
-    const double r = ui_config::create_body_draft.position.length();
-    if (!mu || !(r > 0.0)) return FALLBACK_TAU;
-
-    const double tau = std::sqrt(r * r * r / *mu);
-    return std::isfinite(tau) && tau > 0.0 ? tau : FALLBACK_TAU;
-}
-
-std::optional<ConicSectionPath> ui_helpers::create_ghost_conic_section_path(const ui_data::RenderSnapshot& snap) {
-    if (!ui_config::show_create_body) return std::nullopt;
-
-    const auto& draft = ui_config::create_body_draft;
-    if (!draft.reference_index) return std::nullopt; // None: no host to orbit
-
-    const std::optional<double> mu = create_draft_mu(snap);
-    if (!mu) return std::nullopt;
-
-    constexpr std::size_t CONIC_SAMPLES = 512;
-    const double max_distance = 20.0 * draft.position.length(); // Hyperbola cut-off
-
-    return sample_conic_section(draft.position, draft.velocity, *mu, CONIC_SAMPLES, max_distance);
-}
-
-str ui_helpers::full_state_csv(const ui_data::RenderSnapshot& snap) {
-    str out;
-    const auto put = std::back_inserter(out);
-
-    simulation::graph_history.read([&](const std::span<const GraphSample> samples, std::uint64_t, step_t) {
-        // One column group per body ID that appears anywhere, in order of first appearance
-        std::vector<std::uint64_t> ids;
-        std::unordered_map<std::uint64_t, std::size_t> column;
-
-        for (const GraphSample& s : samples) {
-            for (const std::uint64_t id : s.body_id) {
-                if (id != config::NO_BODY_ID && column.try_emplace(id, ids.size()).second) {
-                    ids.push_back(id);
-                }
-            }
-        }
-
-        const auto name_of = [&](const std::uint64_t id) -> str {
-            for (const auto& body : snap.bodies) {
-                if (body && body->id == id) {
-                    return body->name;
-                }
-            }
-            return std::format("deleted_{}", id);
+export namespace ui_helpers {
+    void open_graph_window(const ui_data::RenderSnapshot& snap, const std::optional<std::size_t> body = std::nullopt, const std::optional<std::size_t> reference = std::nullopt) {
+        // NO_BODY (= size) is rejected by the range check
+        const auto populated = [&](const std::size_t i) {
+            return i < snap.bodies.size() && snap.bodies[i].has_value();
         };
 
-        // CSV global column lines
-        out += "step,simulated_seconds,segment";
+        GraphWindow w;
 
-        // CSV column lines for each body
-        for (const std::uint64_t id : ids) {
-            const str name = name_of(id);
-            for (const char* field : {"position_x", "position_y", "position_z", "velocity_x", "velocity_y", "velocity_z", "mass"}) {
-                out += ',';
-                out += csv_field(std::format("{}_{}", name, field));
-            }
+        if (body && populated(*body)) {
+            w.body = *body;
+        } else if (populated(ui_config::followed_celestial_body_index)) {
+            w.body = ui_config::followed_celestial_body_index;
+        } else {
+            const auto first = std::ranges::find_if(snap.bodies, [](const auto& candidate) { return candidate.has_value(); });
+            if (first == snap.bodies.end()) return;
+            w.body = static_cast<std::size_t>(first - snap.bodies.begin());
         }
-        out += '\n';
 
-        std::size_t segment = 0;
-        std::vector<std::optional<std::size_t>> slot(ids.size());
-
-        for (std::size_t k = 0; k < samples.size(); k++) {
-            const GraphSample& s = samples[k];
-            if (s.starts_segment && k > 0) segment++;
-
-            std::ranges::fill(slot, std::nullopt);
-            for (std::size_t i = 0; i < s.body_id.size(); i++) {
-                if (s.body_id[i] != config::NO_BODY_ID) {
-                    slot[column.at(s.body_id[i])] = i;
-                }
-            }
-
-            std::format_to(put, "{},{},{}", s.step, static_cast<double>(s.step) * runtime_config::time_step, segment);
-            for (const auto& i : slot) {
-                // Disabled slot, empty data
-                if (!i) {
-                    out += ",,,,,,,";
-                    continue;
-                }
-
-                const Vec3& p = s.position[*i];
-                const Vec3& v = s.velocity[*i];
-
-                std::format_to(put, ",{},{},{},{},{},{},{}", p.x, p.y, p.z, v.x, v.y, v.z, s.mass[*i]);
-            }
-            out += '\n';
+        // Reference: explicit request, else whatever the body currently orbits (roots stay inertial)
+        if (reference && *reference != w.body && populated(*reference)) {
+            w.reference = reference;
+        } else {
+            w.reference = snap.hierarchy.host[w.body];
         }
-    });
 
-    return out;
-}
-
-void ui_helpers::capture_pending_graph() {
-    if (!pending_capture) return;
-    const PendingCapture capture = std::move(*pending_capture);
-    pending_capture.reset();
-
-    // Back buffer of this frame, in framebuffer pixels (Retina/web HiDPI: Larger than the logical window)
-    Image image = LoadImageFromScreen();
-    const float sx = static_cast<float>(image.width) / static_cast<float>(GetScreenWidth());
-    const float sy = static_cast<float>(image.height) / static_cast<float>(GetScreenHeight());
-
-    ImageCrop(
-        &image,
-        {
-            .x     = std::round(capture.rect.x * sx), .y          = std::round(capture.rect.y * sy),
-            .width = std::round(capture.rect.width * sx), .height = std::round(capture.rect.height * sy)
-        }
-    );
-
-    int size = 0;
-    unsigned char* png = ExportImageToMemory(image, ".png", &size);
-    UnloadImage(image);
-
-    std::optional<str> saved;
-    if (png) {
-        saved = save_user_file(capture.filename, str_view(reinterpret_cast<const char*>(png), static_cast<std::size_t>(size)), "image/png");
-        MemFree(png);
+        w.merge_moons = ui_config::orbit_use_system_barycenter; // Initially
+        w.id = next_graph_id++;
+        graph_windows.push_back(std::move(w));
     }
 
-    // The window may have been closed in the meantime
-    for (GraphWindow& w : graph_windows) {
-        if (w.id == capture.window_id) {
-            w.export_status = {.text = saved ? std::format("Saved: {}", *saved) : "PNG export failed", .failed = !saved};
+    void draw_graph_windows(const ui_data::RenderSnapshot& snap, const bool dark_mode) {
+        if (graph_windows.empty()) return;
+
+        imgui_style_setup(dark_mode);
+
+        for (GraphWindow& w : graph_windows) {
+            sync(snap, w);
+            draw_graph_window(snap, w);
+        }
+
+        imgui_style_cleanup();
+
+        std::erase_if(graph_windows, [](const GraphWindow& w) { return !w.open; });
+    }
+
+    void forget_graph_body(const std::size_t i) {
+        for (auto& w : graph_windows) {
+            // Body is gone: Close the window
+            if (w.body == i) w.open = false;
+
+            // Body is gone: Reset reference of that window & rebuild
+            if (w.reference == i) {
+                w.reference = std::nullopt;
+                w.rebuild = true;
+            }
+        }
+    }
+
+    void forget_body_slot(const std::size_t i) {
+        config::unhighlight_planet_info(i); // Close inspector
+        ui_data::edit_states[i] = {}; // Discard drafts
+        ui_data::was_open[i] = false;
+
+        if (ui_config::create_body_draft.reference_index == i) ui_config::create_body_draft.reference_index.reset();
+
+        for (auto& state : ui_data::edit_states) {
+            if (state.reference_index == i) state = {}; // Drafts were in that frame; reference becomes None too
+        }
+
+        if (ui_config::followed_celestial_body_index == i) {
+            // Stop following like the existing "Stop following" action does
+            ui_config::followed_celestial_body_index = config::NO_BODY;
+        }
+
+        forget_graph_body(i);
+    }
+
+    void sync_body_identities(const ui_data::RenderSnapshot& snap) {
+        for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
+            const std::uint64_t current = snap.bodies[i] ? snap.bodies[i]->id : config::NO_BODY_ID;
+
+            if (ui_config::seen_body_ids_initialized && ui_config::seen_body_ids[i] != config::NO_BODY_ID && // a body was in this slot
+                ui_config::seen_body_ids[i] != current) {
+                // ...and is now gone or replaced
+                forget_body_slot(i);
+            }
+            ui_config::seen_body_ids[i] = current;
+        }
+        ui_config::seen_body_ids_initialized = true;
+    }
+
+    std::optional<double> create_draft_mu(const ui_data::RenderSnapshot& snap) {
+        const auto& draft = ui_config::create_body_draft;
+        if (!draft.reference_index || !snap.bodies[*draft.reference_index]) return std::nullopt;
+
+        const double mu = GRAVITATIONAL_CONSTANT * (snap.bodies[*draft.reference_index]->mass + draft.mass);
+        return std::isfinite(mu) && mu > 0.0 ? std::optional{mu} : std::nullopt;
+    }
+
+    double placement_tau(const ui_data::RenderSnapshot& snap) {
+        constexpr double FALLBACK_TAU = 86'400.0; // None / invalid: No host, arbitrary 1 day
+
+        const auto mu = create_draft_mu(snap);
+        const double r = ui_config::create_body_draft.position.length();
+        if (!mu || !(r > 0.0)) return FALLBACK_TAU;
+
+        const double tau = std::sqrt(r * r * r / *mu);
+        return std::isfinite(tau) && tau > 0.0 ? tau : FALLBACK_TAU;
+    }
+
+    std::optional<ConicSectionPath> create_ghost_conic_section_path(const ui_data::RenderSnapshot& snap) {
+        if (!ui_config::show_create_body) return std::nullopt;
+
+        const auto& draft = ui_config::create_body_draft;
+        if (!draft.reference_index) return std::nullopt; // None: no host to orbit
+
+        const std::optional<double> mu = create_draft_mu(snap);
+        if (!mu) return std::nullopt;
+
+        constexpr std::size_t CONIC_SAMPLES = 512;
+        const double max_distance = 20.0 * draft.position.length(); // Hyperbola cut-off
+
+        return sample_conic_section(draft.position, draft.velocity, *mu, CONIC_SAMPLES, max_distance);
+    }
+
+    str full_state_csv(const ui_data::RenderSnapshot& snap) {
+        str out;
+        const auto put = std::back_inserter(out);
+
+        simulation::graph_history.read([&](const std::span<const GraphSample> samples, std::uint64_t, step_t) {
+            // One column group per body ID that appears anywhere, in order of first appearance
+            std::vector<std::uint64_t> ids;
+            std::unordered_map<std::uint64_t, std::size_t> column;
+
+            for (const GraphSample& s : samples) {
+                for (const std::uint64_t id : s.body_id) {
+                    if (id != config::NO_BODY_ID && column.try_emplace(id, ids.size()).second) {
+                        ids.push_back(id);
+                    }
+                }
+            }
+
+            const auto name_of = [&](const std::uint64_t id) -> str {
+                for (const auto& body : snap.bodies) {
+                    if (body && body->id == id) {
+                        return body->name;
+                    }
+                }
+                return std::format("deleted_{}", id);
+            };
+
+            // CSV global column lines
+            out += "step,simulated_seconds,segment";
+
+            // CSV column lines for each body
+            for (const std::uint64_t id : ids) {
+                const str name = name_of(id);
+                for (const char* field : {"position_x", "position_y", "position_z", "velocity_x", "velocity_y", "velocity_z", "mass"}) {
+                    out += ',';
+                    out += csv_field(std::format("{}_{}", name, field));
+                }
+            }
+            out += '\n';
+
+            std::size_t segment = 0;
+            std::vector<std::optional<std::size_t>> slot(ids.size());
+
+            for (std::size_t k = 0; k < samples.size(); k++) {
+                const GraphSample& s = samples[k];
+                if (s.starts_segment && k > 0) segment++;
+
+                std::ranges::fill(slot, std::nullopt);
+                for (std::size_t i = 0; i < s.body_id.size(); i++) {
+                    if (s.body_id[i] != config::NO_BODY_ID) {
+                        slot[column.at(s.body_id[i])] = i;
+                    }
+                }
+
+                std::format_to(put, "{},{},{}", s.step, static_cast<double>(s.step) * runtime_config::time_step, segment);
+                for (const auto& i : slot) {
+                    // Disabled slot, empty data
+                    if (!i) {
+                        out += ",,,,,,,";
+                        continue;
+                    }
+
+                    const Vec3& p = s.position[*i];
+                    const Vec3& v = s.velocity[*i];
+
+                    std::format_to(put, ",{},{},{},{},{},{},{}", p.x, p.y, p.z, v.x, v.y, v.z, s.mass[*i]);
+                }
+                out += '\n';
+            }
+        });
+
+        return out;
+    }
+
+    void capture_pending_graph() {
+        if (!pending_capture) return;
+        const PendingCapture capture = std::move(*pending_capture);
+        pending_capture.reset();
+
+        // Back buffer of this frame, in framebuffer pixels (Retina/web HiDPI: Larger than the logical window)
+        Image image = LoadImageFromScreen();
+        const float sx = static_cast<float>(image.width) / static_cast<float>(GetScreenWidth());
+        const float sy = static_cast<float>(image.height) / static_cast<float>(GetScreenHeight());
+
+        ImageCrop(
+            &image,
+            {
+                .x     = std::round(capture.rect.x * sx), .y          = std::round(capture.rect.y * sy),
+                .width = std::round(capture.rect.width * sx), .height = std::round(capture.rect.height * sy)
+            }
+        );
+
+        int size = 0;
+        unsigned char* png = ExportImageToMemory(image, ".png", &size);
+        UnloadImage(image);
+
+        std::optional<str> saved;
+        if (png) {
+            saved = save_user_file(capture.filename, str_view(reinterpret_cast<const char*>(png), static_cast<std::size_t>(size)), "image/png");
+            MemFree(png);
+        }
+
+        // The window may have been closed in the meantime
+        for (GraphWindow& w : graph_windows) {
+            if (w.id == capture.window_id) {
+                w.export_status = {.text = saved ? std::format("Saved: {}", *saved) : "PNG export failed", .failed = !saved};
+            }
         }
     }
 }

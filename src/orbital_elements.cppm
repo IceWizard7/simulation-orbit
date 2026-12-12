@@ -1,4 +1,4 @@
-#include "orbital_elements.hpp"
+module;
 
 #include <algorithm>
 #include <cmath>
@@ -6,36 +6,76 @@
 #include <limits>
 #include <numbers>
 #include <optional>
-#include <vector>
+#include <vector>  // IWYU pragma: keep
 
-#include "config.hpp"
-#include "vectors.hpp"
+export module orbit.orbital_elements;
+
+import orbit.vectors;
+import orbit.config;
+import orbit.celestial_bodies;
+
+export struct PointMass {
+    Vec3 position, velocity;
+    double mass = 0.0;
+};
+
+// Osculating two-body elements of r, v relative to a reference, with mu = G * (M_ref + m_body)
+export struct OrbitalElements {
+    double semi_major_axis; // a (m), NaN if unbound
+    double semi_minor_axis; // b (m), NaN if unbound
+    double linear_eccentricity; // c = a * e (m), NaN if unbound
+    double eccentricity; // e (no unit)
+    double orbital_period; // T (s), NaN if unbound
+    double inclination; // i (rad) against the stored ecliptic plane
+
+    [[nodiscard]] bool is_finite() const {
+        return std::isfinite(semi_major_axis) && std::isfinite(semi_minor_axis)
+               && std::isfinite(linear_eccentricity) && std::isfinite(eccentricity)
+               && std::isfinite(orbital_period) && std::isfinite(inclination);
+    }
+};
+
+export enum class CircularOrbitIssue {
+    none, coincident, pole_axis, non_positive_mu
+};
+
+export struct CircularOrbit {
+    Vec3 velocity{}; // Relative to the host, m/s
+    CircularOrbitIssue issue = CircularOrbitIssue::none;
+};
+
+export struct ConicSectionSample {
+    Vec3 position; // Relative to the host, m
+    double time{}; // Seconds from now (increasing and >= 0)
+};
+
+export struct ConicSectionPath {
+    std::vector<ConicSectionSample> samples;
+    bool bound = false;
+    double orbital_period = std::numeric_limits<double>::quiet_NaN(); // NaN if unbound
+};
+
 
 // Radius around body where its gravity beats host's tidal pull; NaN unless host is heavier and body.mass > 0
-double hill_radius(const PointMass& body, const PointMass& host) {
+export double hill_radius(const PointMass& body, const PointMass& host) {
     if (!(body.mass > 0.0) || !(host.mass > body.mass)) return std::numeric_limits<double>::quiet_NaN();
 
     return (body.position - host.position).length() * std::cbrt(body.mass / (3.0 * host.mass));
 }
 
-bool is_bound(const PointMass& host, const PointMass& body) {
+// Negative two-body energy: body can't escape host on its own
+export bool is_bound(const PointMass& host, const PointMass& body) {
     const Vec3 r = body.position - host.position;
     const Vec3 v = body.velocity - host.velocity;
     const double distance = r.length();
-    const double mu = config::GRAVITATIONAL_CONSTANT * (host.mass + body.mass);
+    const double mu = GRAVITATIONAL_CONSTANT * (host.mass + body.mass);
 
     if (!(distance > 0.0) || !(mu > 0.0)) return false; // coincident, negative/zero total mass, NaN
 
     return 0.5 * v.dot(v) - mu / distance < 0.0;
 }
 
-[[nodiscard]] bool OrbitalElements::is_finite() const {
-    return std::isfinite(semi_major_axis) && std::isfinite(semi_minor_axis)
-           && std::isfinite(linear_eccentricity) && std::isfinite(eccentricity)
-           && std::isfinite(orbital_period) && std::isfinite(inclination);
-}
-
-std::optional<OrbitalElements> orbital_elements(const Vec3& r, const Vec3& v, const double mu) {
+export std::optional<OrbitalElements> orbital_elements(const Vec3& r, const Vec3& v, const double mu) {
     constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 
     const double distance = r.length();
@@ -61,8 +101,8 @@ std::optional<OrbitalElements> orbital_elements(const Vec3& r, const Vec3& v, co
     };
 }
 
-// orbital_elements.cpp
-CircularOrbit circular_orbit_velocity(const Vec3& r_rel, const double mu, const Vec3& pole) {
+// Prograde circular velocity about pole (unit vector; default: ecliptic pole of the stored frame)
+export CircularOrbit circular_orbit_velocity(const Vec3& r_rel, const double mu, const Vec3& pole = Vec3{0.0, 0.0, 1.0}) {
     // Model: Isolated two-body problem (host M, body m), relative coordinates r = r_body - r_host
     // Definitions:
     // µ = G * (M + m) (reduced two-body problem: r'' = -µ r / |r|^3)
@@ -94,7 +134,8 @@ CircularOrbit circular_orbit_velocity(const Vec3& r_rel, const double mu, const 
     return {.velocity = t * (std::sqrt(mu / r) / t_length)};
 }
 
-Vec3 orbit_pole(const Vec3& r_rel, const Vec3& v_rel) {
+// Unit normal of the current orbital plane (r x v normalized); ecliptic pole if h = 0 (radial motion or v = 0)
+export Vec3 orbit_pole(const Vec3& r_rel, const Vec3& v_rel) {
     // h_hat = (r x v) / |r x v|: Keeps an existing orbit's plane and sense of rotation (ex. Triton stays retrograde)
     // h = 0 (radial motion, v = 0) or non-finite: no plane defined -> ecliptic pole
     const Vec3 h = r_rel.cross(v_rel);
@@ -102,7 +143,10 @@ Vec3 orbit_pole(const Vec3& r_rel, const Vec3& v_rel) {
     return h_length > 0.0 && std::isfinite(h_length) ? h / h_length : Vec3{0.0, 0.0, 1.0};
 }
 
-std::optional<ConicSectionPath> sample_conic_section(const Vec3& r, const Vec3& v, const double mu, const std::size_t count, const double max_distance) {
+// Two-body (Kepler) path from the current state forward in time
+// Ellipse: 1 full revolution; Hyperbola: until max_distance
+// std::nullopt: mu <= 0, r = 0, radial (h = 0), parabolic, non-finite
+export std::optional<ConicSectionPath> sample_conic_section(const Vec3& r, const Vec3& v, const double mu, const std::size_t count, const double max_distance) {
     const double r0 = r.length();
     if (!(mu > 0.0) || !std::isfinite(mu) || !(r0 > 0.0) || count < 2) return std::nullopt;
 
@@ -164,7 +208,8 @@ std::optional<ConicSectionPath> sample_conic_section(const Vec3& r, const Vec3& 
     return path;
 }
 
-std::vector<ConicSectionSample> conic_section_ticks(const ConicSectionPath& path, const double interval) {
+// Points at equal time steps along the path (linear interpolation between samples)
+export std::vector<ConicSectionSample> conic_section_ticks(const ConicSectionPath& path, const double interval) {
     std::vector<ConicSectionSample> ticks;
     if (!(interval > 0.0) || path.samples.size() < 2) return ticks;
 

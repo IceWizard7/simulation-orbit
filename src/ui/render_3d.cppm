@@ -1,3 +1,5 @@
+module;
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,18 +10,21 @@
 #include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
-#include <vector>
+#include <vector>  // IWYU pragma: keep
 
-#include "celestial_bodies.hpp"
-#include "config.hpp"
-#include "hierarchy.hpp"
-#include "orbital_elements.hpp"
-#include "planet_visual.hpp"
-#include "screen_utils.hpp"
-#include "time_units.hpp"
-#include "ui.hpp"
+export module orbit.ui.render_3d;
 
-// 3d only
+import orbit.ui.shared;
+import orbit.celestial_bodies;
+import orbit.config;
+import orbit.hierarchy;
+import orbit.orbital_elements;
+import orbit.planet_visual;
+import orbit.time_units;
+import orbit.ui.imgui_helpers;
+import orbit.ui.generic_helpers;
+import orbit.ui.graphs;
+import orbit.ui.windows;
 
 namespace {
     using namespace ui_data;
@@ -116,30 +121,6 @@ namespace {
         }
 
         return far_plane;
-    }
-
-    void draw_planet_labels_3d(const RenderSnapshot& snap, const Camera3D& cam) {
-        const Vec3 render_origin = ui_config::get_3d_offset(snap);
-        const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_3d(snap, cam);
-
-        if (!hovered_body_i) return;
-
-        const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
-
-        const auto& body = snap.bodies[*hovered_body_i];
-        if (!body || !body->color || !body->rendering_visible) return;
-
-        const Vector3 world = to_world(body->relative_position, render_origin);
-        if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) return; // Overflowed/NaN state: No label
-
-        // GetWorldToScreen doesn't clip points behind the camera
-        // it can project them to a wrong on-screen spot, so skip those segments
-        if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) return;
-
-        Vector2 text_pos = GetWorldToScreen(world, cam);
-        text_pos.y -= 10;
-        text_pos.x += 10;
-        draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
     }
 
     void draw_create_ghost_overlay_3d(const RenderSnapshot& snap, const Camera3D& cam) {
@@ -411,224 +392,210 @@ namespace {
     }
 }
 
-// Shared 3d
+export namespace ui_helpers {
+    std::optional<std::size_t> pick_body_at_mouse_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        const Vec3 render_origin = ui_config::get_3d_offset(snap);
+        const auto [mx, my] = GetMousePosition();
+        const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
 
-void ui_helpers::load_star_background() {
-    const Image image = LoadImage(ui_config::STAR_BACKGROUND_PATH);
-    upload_star_background(image);
-    UnloadImage(image); // the GPU has its own copy now
-}
+        std::optional<std::size_t> best;
+        float best_cam_dist = 0; // front-most body under the cursor wins
 
-void ui_helpers::upload_star_background(const Image& image) {
-    if (ui_config::star_background_loaded) return;
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up));
 
-    ui_config::star_model = LoadModelFromMesh(make_equirectangular_sphere_mesh(1.0f, 64, 128));
-    ui_config::star_texture = image.data != nullptr ? LoadTextureFromImage(image) : Texture2D{};
+        for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
+            const auto& body = snap.bodies[i];
+            if (!body || !body->rendering_visible) continue;
 
-    if (ui_config::star_texture.id == 0) {
-        std::cerr << "Could not load star background.\n";
-        UnloadModel(ui_config::star_model);
-        ui_config::star_model = {};
-        return;
-    }
+            const Vector3 world = to_world(body->relative_position, render_origin);
+            if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) continue; // Overflowed/NaN state: Not clickable
 
-    GenTextureMipmaps(&ui_config::star_texture);
-    SetTextureFilter(ui_config::star_texture, TEXTURE_FILTER_TRILINEAR); // smooth sampling between pixels
-    SetMaterialTexture(
-        &ui_config::star_model.materials[0],
-        MATERIAL_MAP_ALBEDO,
-        ui_config::star_texture
-    );
+            // Behind the camera -> GetWorldToScreen would give a bogus spot, so skip
+            if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) continue;
 
-    ui_config::star_background_loaded = true;
-}
+            const auto [sx, sy] = GetWorldToScreen(world, cam);
+            const float dx = mx - sx;
+            const float dy = my - sy;
 
-void ui_helpers::unload_star_background() {
-    if (!ui_config::star_background_loaded) return;
+            const float rendered_radius = rendered_radius_3d(snap, i, cam, render_origin);
+            const Vector3 edge = Vector3Add(world, Vector3Scale(right, rendered_radius));
+            const auto [ex, ey] = GetWorldToScreen(edge, cam);
+            const float radius_px = std::hypot(ex - sx, ey - sy); // sphere radius in pixels
+            const float hit_radius = std::max(radius_px, ui_config::MIN_CLICK_RADIUS_PX_3D);
+            if (!std::isfinite(hit_radius)) continue; // Overflowed/NaN state: Not clickable
 
-    UnloadTexture(ui_config::star_texture);
-    UnloadModel(ui_config::star_model);
+            if (dx * dx + dy * dy > hit_radius * hit_radius) continue;
 
-    ui_config::star_texture = {};
-    ui_config::star_model = {};
-    ui_config::star_background_loaded = false;
-}
+            const float cam_dist = Vector3Distance(cam.position, world);
 
-std::optional<std::size_t> ui_helpers::pick_body_at_mouse_3d(const RenderSnapshot& snap, const Camera3D& cam) {
-    const Vec3 render_origin = ui_config::get_3d_offset(snap);
-    const auto [mx, my] = GetMousePosition();
-    const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+            bool prefer_candidate = !best.has_value();
 
-    std::optional<std::size_t> best;
-    float best_cam_dist = 0; // front-most body under the cursor wins
+            if (best) {
+                const bool candidate_is_moon = is_moon(snap, i);
+                const bool best_is_moon = is_moon(snap, *best);
 
-    const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up));
+                // If candidate and best aren't the same type (moon vs. not moon)
+                if (candidate_is_moon != best_is_moon) {
+                    // Prefer the candidate if it isn't a moon
+                    prefer_candidate = !candidate_is_moon;
+                } else {
+                    // If candidate and best are the same type (both moons / both not moons)
+                    // Prefer the candidate if it is closer to the camera
+                    prefer_candidate = cam_dist < best_cam_dist;
+                }
+            }
 
-    for (std::size_t i = 0; i < NUM_CELESTIAL_BODIES; i++) {
-        const auto& body = snap.bodies[i];
-        if (!body || !body->rendering_visible) continue;
-
-        const Vector3 world = to_world(body->relative_position, render_origin);
-        if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) continue; // Overflowed/NaN state: Not clickable
-
-        // Behind the camera -> GetWorldToScreen would give a bogus spot, so skip
-        if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) continue;
-
-        const auto [sx, sy] = GetWorldToScreen(world, cam);
-        const float dx = mx - sx;
-        const float dy = my - sy;
-
-        const float rendered_radius = rendered_radius_3d(snap, i, cam, render_origin);
-        const Vector3 edge = Vector3Add(world, Vector3Scale(right, rendered_radius));
-        const auto [ex, ey] = GetWorldToScreen(edge, cam);
-        const float radius_px = std::hypot(ex - sx, ey - sy); // sphere radius in pixels
-        const float hit_radius = std::max(radius_px, ui_config::MIN_CLICK_RADIUS_PX_3D);
-        if (!std::isfinite(hit_radius)) continue; // Overflowed/NaN state: Not clickable
-
-        if (dx * dx + dy * dy > hit_radius * hit_radius) continue;
-
-        const float cam_dist = Vector3Distance(cam.position, world);
-
-        bool prefer_candidate = !best.has_value();
-
-        if (best) {
-            const bool candidate_is_moon = is_moon(snap, i);
-            const bool best_is_moon = is_moon(snap, *best);
-
-            // If candidate and best aren't the same type (moon vs. not moon)
-            if (candidate_is_moon != best_is_moon) {
-                // Prefer the candidate if it isn't a moon
-                prefer_candidate = !candidate_is_moon;
-            } else {
-                // If candidate and best are the same type (both moons / both not moons)
-                // Prefer the candidate if it is closer to the camera
-                prefer_candidate = cam_dist < best_cam_dist;
+            if (prefer_candidate) {
+                best = i;
+                best_cam_dist = cam_dist;
             }
         }
 
-        if (prefer_candidate) {
-            best = i;
-            best_cam_dist = cam_dist;
+        return best;
+    }
+}
+
+namespace {
+    void draw_planet_labels_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        const Vec3 render_origin = ui_config::get_3d_offset(snap);
+        const std::optional<std::size_t> hovered_body_i = pick_body_at_mouse_3d(snap, cam);
+
+        if (!hovered_body_i) return;
+
+        const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+
+        const auto& body = snap.bodies[*hovered_body_i];
+        if (!body || !body->color || !body->rendering_visible) return;
+
+        const Vector3 world = to_world(body->relative_position, render_origin);
+        if (!std::isfinite(world.x) || !std::isfinite(world.y) || !std::isfinite(world.z)) return; // Overflowed/NaN state: No label
+
+        // GetWorldToScreen doesn't clip points behind the camera
+        // it can project them to a wrong on-screen spot, so skip those segments
+        if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) return;
+
+        Vector2 text_pos = GetWorldToScreen(world, cam);
+        text_pos.y -= 10;
+        text_pos.x += 10;
+        draw_imgui_outlined_text(body->name, text_pos, 20, *body->color, {.r = 0, .g = 0, .b = 0, .a = 125});
+    }
+}
+
+export namespace ui_helpers {
+    bool mouse_on_create_ghost_3d(const RenderSnapshot& snap, const Camera3D& cam) {
+        const auto ghost = make_create_ghost(snap);
+        if (!ghost) return false;
+
+        const Vec3 origin = ui_config::get_3d_offset(snap);
+        const Vector3 world = to_world(ghost->relative_position, origin);
+        const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+
+        // Behind the camera: GetWorldToScreen would give a wrong spot
+        if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) return false;
+
+        const auto [mx, my] = GetMousePosition();
+        const auto [sx, sy] = GetWorldToScreen(world, cam);
+
+        // Sphere radius in pixels: project a point on the sphere's edge (perpendicular to the view)
+        const float radius = create_ghost_radius_3d(snap, *ghost, cam);
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up));
+        const auto [ex, ey] = GetWorldToScreen(Vector3Add(world, Vector3Scale(right, radius)), cam);
+
+        const float radius_px = std::hypot(ex - sx, ey - sy);
+        const float hit_radius = std::max(radius_px, ui_config::MIN_CLICK_RADIUS_PX_3D);
+        const float dx = mx - sx, dy = my - sy;
+
+        return dx * dx + dy * dy <= hit_radius * hit_radius;
+    }
+
+    void fit_camera_to_planetary_system_3d(const RenderSnapshot& snap, const std::size_t center_index) {
+        // Move camera to centered celestial body
+
+        if (center_index >= snap.bodies.size() || !snap.bodies[center_index]) return;
+        if (!snap.hierarchy.host[center_index]) return; // Roots (ex. the Sun) aren't fitted: their system is everything
+
+        const Vec3 parent_position = snap.bodies[center_index]->absolute_position;
+        double system_radius_meters = 0.0;
+
+        for (const std::size_t s : members_of(snap.hierarchy, center_index)) {
+            system_radius_meters = std::max(system_radius_meters,
+                                            (snap.bodies[s]->absolute_position - parent_position).length());
         }
+
+        if (system_radius_meters <= 0.0) return;
+
+        // Keep the outermost modeled moon within 70% of the vertical half-view
+        constexpr double VIEW_FILL = 0.70;
+        const double system_radius_world = system_radius_meters / config::WORLD_UNIT_METERS;
+        constexpr double half_vertical_fov = ui_config::CAMERA_FOVY * DEG2RAD / 2.0;
+        const double fitted_distance = system_radius_world / (VIEW_FILL * std::tan(half_vertical_fov));
+        ui_config::cam_distance = std::clamp(
+            static_cast<float>(fitted_distance),
+            ui_config::MIN_CAM_DISTANCE,
+            ui_config::MAX_CAM_DISTANCE
+        );
     }
 
-    return best;
-}
-
-bool ui_helpers::mouse_on_create_ghost_3d(const RenderSnapshot& snap, const Camera3D& cam) {
-    const auto ghost = make_create_ghost(snap);
-    if (!ghost) return false;
-
-    const Vec3 origin = ui_config::get_3d_offset(snap);
-    const Vector3 world = to_world(ghost->relative_position, origin);
-    const Vector3 forward = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
-
-    // Behind the camera: GetWorldToScreen would give a wrong spot
-    if (Vector3DotProduct(Vector3Subtract(world, cam.position), forward) <= 0) return false;
-
-    const auto [mx, my] = GetMousePosition();
-    const auto [sx, sy] = GetWorldToScreen(world, cam);
-
-    // Sphere radius in pixels: project a point on the sphere's edge (perpendicular to the view)
-    const float radius = create_ghost_radius_3d(snap, *ghost, cam);
-    const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, cam.up));
-    const auto [ex, ey] = GetWorldToScreen(Vector3Add(world, Vector3Scale(right, radius)), cam);
-
-    const float radius_px = std::hypot(ex - sx, ey - sy);
-    const float hit_radius = std::max(radius_px, ui_config::MIN_CLICK_RADIUS_PX_3D);
-    const float dx = mx - sx, dy = my - sy;
-
-    return dx * dx + dy * dy <= hit_radius * hit_radius;
-}
-
-void ui_helpers::fit_camera_to_planetary_system_3d(const RenderSnapshot& snap, const std::size_t center_index) {
-    // Move camera to centered celestial body
-
-    if (center_index >= snap.bodies.size() || !snap.bodies[center_index]) return;
-    if (!snap.hierarchy.host[center_index]) return; // Roots (ex. the Sun) aren't fitted: their system is everything
-
-    const Vec3 parent_position = snap.bodies[center_index]->absolute_position;
-    double system_radius_meters = 0.0;
-
-    for (const std::size_t s : members_of(snap.hierarchy, center_index)) {
-        system_radius_meters = std::max(system_radius_meters,
-                                        (snap.bodies[s]->absolute_position - parent_position).length());
+    Camera3D make_camera_3d() {
+        return {
+            .position = {
+                .x = ui_config::cam_distance * cosf(ui_config::cam_elevation) * cosf(ui_config::cam_azimuth),
+                .y = ui_config::cam_distance * sinf(ui_config::cam_elevation),
+                .z = ui_config::cam_distance * cosf(ui_config::cam_elevation) * sinf(ui_config::cam_azimuth)
+            },
+            .target     = {.x = 0.0f, .y = 0.0f, .z = 0.0f},
+            .up         = {.x = 0, .y = 1, .z = 0},
+            .fovy       = ui_config::CAMERA_FOVY,
+            .projection = CAMERA_PERSPECTIVE // alternative: CAMERA_ORTHOGRAPHIC
+        };
     }
 
-    if (system_radius_meters <= 0.0) return;
+    // Cursor point on the horizontal plane z = plane_z (snapshot-relative meters); std::nullopt if grazing/behind
+    std::optional<Vec3> cursor_on_plane_3d(const RenderSnapshot& snap, const Camera3D& cam, const double plane_z) {
+        const Vec3 origin = ui_config::get_3d_offset(snap);
+        const auto [position, direction] = GetScreenToWorldRay(GetMousePosition(), cam);
+        constexpr double U = config::WORLD_UNIT_METERS;
 
-    // Keep the outermost modeled moon within 70% of the vertical half-view
-    constexpr double VIEW_FILL = 0.70;
-    const double system_radius_world = system_radius_meters / config::WORLD_UNIT_METERS;
-    constexpr double half_vertical_fov = ui_config::CAMERA_FOVY * DEG2RAD / 2.0;
-    const double fitted_distance = system_radius_world / (VIEW_FILL * std::tan(half_vertical_fov));
-    ui_config::cam_distance = std::clamp(
-        static_cast<float>(fitted_distance),
-        ui_config::MIN_CAM_DISTANCE,
-        ui_config::MAX_CAM_DISTANCE
-    );
-}
+        const double y0 = (plane_z - origin.z) / U; // physics z -> raylib y
+        const double dy = direction.y;
+        if (std::abs(dy) < 1e-6) return std::nullopt; // edge-on
 
-Camera3D ui_helpers::make_camera_3d() {
-    return {
-        .position = {
-            .x = ui_config::cam_distance * cosf(ui_config::cam_elevation) * cosf(ui_config::cam_azimuth),
-            .y = ui_config::cam_distance * sinf(ui_config::cam_elevation),
-            .z = ui_config::cam_distance * cosf(ui_config::cam_elevation) * sinf(ui_config::cam_azimuth)
-        },
-        .target     = {.x = 0.0f, .y = 0.0f, .z = 0.0f},
-        .up         = {.x = 0, .y = 1, .z = 0},
-        .fovy       = ui_config::CAMERA_FOVY,
-        .projection = CAMERA_PERSPECTIVE // alternative: CAMERA_ORTHOGRAPHIC
-    };
-}
+        const double t = (y0 - position.y) / dy;
+        const double max_t = 50.0 * Vector3Length(cam.position);
+        if (!(t > 0.0) || t > max_t) return std::nullopt; // behind / grazing
 
-// Cursor point on the horizontal plane z = plane_z (snapshot-relative meters); std::nullopt if grazing/behind
-std::optional<Vec3> ui_helpers::cursor_on_plane_3d(const RenderSnapshot& snap,
-                                                   const Camera3D& cam, const double plane_z) {
-    const Vec3 origin = ui_config::get_3d_offset(snap);
-    const auto [position, direction] = GetScreenToWorldRay(GetMousePosition(), cam);
-    constexpr double U = config::WORLD_UNIT_METERS;
+        const double hx = position.x + t * direction.x;
+        const double hz = position.z + t * direction.z;
+        return Vec3{origin.x + hx * U, origin.y + hz * U, plane_z};
+    }
 
-    const double y0 = (plane_z - origin.z) / U; // physics z -> raylib y
-    const double dy = direction.y;
-    if (std::abs(dy) < 1e-6) return std::nullopt; // edge-on
+    void draw_3d(const RenderSnapshot& snap) {
+        const Camera3D cam = make_camera_3d();
+        const double far_plane = camera_far_plane_3d(cam, snap);
+        rlSetClipPlanes(camera_near_plane_3d(cam), far_plane);
 
-    const double t = (y0 - position.y) / dy;
-    const double max_t = 50.0 * Vector3Length(cam.position);
-    if (!(t > 0.0) || t > max_t) return std::nullopt; // behind / grazing
+        BeginMode3D(cam);
+        draw_star_background_3d(cam, far_plane);
+        EndMode3D();
 
-    const double hx = position.x + t * direction.x;
-    const double hz = position.z + t * direction.z;
-    return Vec3{origin.x + hx * U, origin.y + hz * U, plane_z};
-}
+        BeginMode3D(cam);
+        draw_planets_3d(snap, cam);
+        draw_create_ghost_3d(snap, cam);
 
-void ui_helpers::draw_3d(const RenderSnapshot& snap) {
-    const Camera3D cam = make_camera_3d();
-    const double far_plane = camera_far_plane_3d(cam, snap);
-    rlSetClipPlanes(camera_near_plane_3d(cam), far_plane);
+        rlDrawRenderBatchActive(); // Finish opaque geometry first.
+        rlDisableDepthMask(); // Trails test depth, but don't write it
 
-    BeginMode3D(cam);
-    draw_star_background_3d(cam, far_plane);
-    EndMode3D();
+        draw_orbits_3d(snap, cam);
 
-    BeginMode3D(cam);
-    draw_planets_3d(snap, cam);
-    draw_create_ghost_3d(snap, cam);
+        rlDrawRenderBatchActive(); // Submit trails before restoring state
+        rlEnableDepthMask();
+        EndMode3D();
 
-    rlDrawRenderBatchActive(); // Finish opaque geometry first.
-    rlDisableDepthMask(); // Trails test depth, but don't write it
-
-    draw_orbits_3d(snap, cam);
-
-    rlDrawRenderBatchActive(); // Submit trails before restoring state
-    rlEnableDepthMask();
-    EndMode3D();
-
-    // 2D overlays, projected by 3D points
-    draw_planet_labels_3d(snap, cam);
-    draw_create_ghost_overlay_3d(snap, cam);
-    draw_toolbar(snap, true);
-    draw_legend(snap, true);
-    draw_planet_info(snap, true);
+        // 2D overlays, projected by 3D points
+        draw_planet_labels_3d(snap, cam);
+        draw_create_ghost_overlay_3d(snap, cam);
+        draw_toolbar(snap, true);
+        draw_legend(snap, true);
+        draw_planet_info(snap, true);
+    }
 }

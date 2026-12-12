@@ -22,7 +22,7 @@ jobs:
 
       - name: Downscale textures for the web
         run: |
-          sudo apt-get install -y -qq imagemagick
+          sudo apt-get install -y -qq imagemagick ninja-build
           mogrify -resize '2048x2048>' -quality 85 resources/*.jpg
           # (optional, sharper sky: resize the star maps from the originals to 4096 instead)
 
@@ -32,7 +32,7 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" install 7.0.0
           "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.0
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web -j "$(nproc)"
 
       - name: Assemble site

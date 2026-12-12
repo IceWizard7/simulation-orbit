@@ -1,9 +1,11 @@
-#pragma once
+module;
 
 #include <chrono>
 #include <mutex>
 
-class PausableTimer {
+export module orbit.timer;
+
+export class PausableTimer {
     using Clock = std::chrono::steady_clock;
 
     mutable std::mutex mtx;

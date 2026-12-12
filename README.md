@@ -92,8 +92,8 @@ settings will accompany the completed research project.
 
 C++ Simulator:
 
-- CMake 3.25 or newer
-- A recent C++20 compiler (with `std::format` support)
+- CMake 3.28 or newer and Ninja 1.11 or newer
+- A C++20 toolchain with `std::format` and CMake-compatible module dependency scanning. For Clang, install the matching `clang-scan-deps`. On macOS, use Homebrew LLVM.
 - OpenGL (`--headless` does not open a window, but still builds and links raylib/OpenGL dependencies)
 
 Analyze script (`analyze.py`):
@@ -106,14 +106,14 @@ Analyze script (`analyze.py`):
 By default, CMake downloads and builds raylib 6.0:
 
 ```bash
-cmake -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build cmake-build-release --parallel
 ```
 
 To use an installed raylib 6.0 or newer with its CMake package configuration instead:
 
 ```bash
-cmake -S . -B cmake-build-system -DCMAKE_BUILD_TYPE=Release -DUSE_SYSTEM_RAYLIB=ON
+cmake -S . -B cmake-build-system -DCMAKE_BUILD_TYPE=Release -DUSE_SYSTEM_RAYLIB=ON -G Ninja
 cmake --build cmake-build-system --parallel
 ```
 
@@ -246,7 +246,7 @@ Requires an activated [emsdk](https://emscripten.org/docs/getting_started/downlo
 (`source /path/to/emsdk/emsdk_env.sh`).
 
 ```bash
-emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build build-web --parallel
 emrun build-web/simulation-orbit.html
 ```

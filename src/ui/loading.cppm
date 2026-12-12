@@ -1,22 +1,17 @@
+module;
+
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
+#include <filesystem>  // IWYU pragma: keep
 #include <format>
 #include <functional>
 #include <future>
+#include <iostream>
 #include <optional>
 #include <raylib.h>
-#include <string>
-#include <system_error>
-#include <vector>
-
-#include "celestial_bodies.hpp"
-#include "planet_visual.hpp"
-#include "simulation.hpp"
-#include "ui.hpp"
+#include <vector>  // IWYU pragma: keep
 
 #ifdef __EMSCRIPTEN__
 #include <cstring>
@@ -25,8 +20,59 @@
 #include <utility>
 #endif
 
+export module orbit.ui.loading;
+
+import orbit.ui.shared;
+import orbit.celestial_bodies;
+import orbit.planet_visual;
+
 // Startup resource loading: Textures are decoded (CPU, no GL) on decode threads and uploaded on the
 // renderer thread, which owns the GL context, while a progress screen keeps the window responsive
+
+export namespace ui_helpers {
+    // Renderer thread only (GL): Star sphere from an already decoded image; the caller keeps ownership of `image`
+    void upload_star_background(const Image& image) {
+        if (ui_config::star_background_loaded) return;
+
+        ui_config::star_model = LoadModelFromMesh(make_equirectangular_sphere_mesh(1.0f, 64, 128));
+        ui_config::star_texture = image.data != nullptr ? LoadTextureFromImage(image) : Texture2D{};
+
+        if (ui_config::star_texture.id == 0) {
+            std::cerr << "Could not load star background.\n";
+            UnloadModel(ui_config::star_model);
+            ui_config::star_model = {};
+            return;
+        }
+
+        GenTextureMipmaps(&ui_config::star_texture);
+        SetTextureFilter(ui_config::star_texture, TEXTURE_FILTER_TRILINEAR); // smooth sampling between pixels
+        SetMaterialTexture(
+            &ui_config::star_model.materials[0],
+            MATERIAL_MAP_ALBEDO,
+            ui_config::star_texture
+        );
+
+        ui_config::star_background_loaded = true;
+    }
+
+    // Synchronous decode + upload
+    void load_star_background() {
+        const Image image = LoadImage(ui_config::STAR_BACKGROUND_PATH);
+        upload_star_background(image);
+        UnloadImage(image); // the GPU has its own copy now
+    }
+
+    void unload_star_background() {
+        if (!ui_config::star_background_loaded) return;
+
+        UnloadTexture(ui_config::star_texture);
+        UnloadModel(ui_config::star_model);
+
+        ui_config::star_texture = {};
+        ui_config::star_model = {};
+        ui_config::star_background_loaded = false;
+    }
+}
 
 namespace {
     struct PendingTexture {
@@ -299,77 +345,82 @@ namespace {
     };
 }
 
+export namespace ui_helpers {
 #ifdef __EMSCRIPTEN__
-bool ui_helpers::draw_web_loading_frame() {
-    static std::optional<StartupLoader> loader{std::in_place};
-    if (loader && loader->draw_next_frame()) loader.reset();
-    return !loader.has_value();
-}
-#else
-bool ui_helpers::load_resources_with_progress() {
-    StartupLoader loader;
-    while (!WindowShouldClose()) {
-        if (loader.draw_next_frame()) return true;
+    // Draw one startup frame. Returns true after presenting the last loading frame
+    bool draw_web_loading_frame() {
+        static std::optional<StartupLoader> loader{std::in_place};
+        if (loader && loader->draw_next_frame()) loader.reset();
+        return !loader.has_value();
     }
-    return false;
-}
+#else
+    // Draw loading frames until all texture jobs finish or the window is closed
+    bool load_resources_with_progress() {
+        StartupLoader loader;
+        while (!WindowShouldClose()) {
+            if (loader.draw_next_frame()) return true;
+        }
+        return false;
+    }
 #endif
 
-void ui_helpers::register_catalog_textures() {
-    for (std::size_t i = 0; i < NUM_CATALOG_BODIES; i++) {
-        const auto& path = simulation::celestial_bodies.catalog_texture_paths[i];
-        if (!simulation::celestial_bodies.enabled[i] || !path) continue;
+    void register_catalog_textures(CelestialBodies& bodies) {
+        for (std::size_t i = 0; i < NUM_CATALOG_BODIES; i++) {
+            const auto& path = bodies.catalog_texture_paths[i];
+            if (!bodies.enabled[i] || !path) continue;
 
-        simulation::celestial_bodies.texture_ids[i] = ui_config::body_textures.size();
-        ui_config::body_textures.push_back(PlanetVisual{.texture_path = *path});
-    }
-}
-
-std::optional<std::size_t> ui_helpers::register_custom_texture_file(const str& path) {
-    for (std::size_t id = 0; id < ui_config::body_textures.size(); id++) {
-        const auto& visual = ui_config::body_textures[id];
-        // Loaded or still loading: reuse; a failed entry is retried as a new one
-        if (visual.texture_path == path && !visual.failed) return id;
+            bodies.texture_ids[i] = ui_config::body_textures.size();
+            ui_config::body_textures.push_back(PlanetVisual{.texture_path = *path});
+        }
     }
 
-    // Cheap synchronous check, so a missing file still fails immediately (drop error, import warning)
-    if (!FileExists(path.c_str())) return std::nullopt;
+    // Renderer thread only; Same path -> same ID; std::nullopt if the file can't be decoded/uploaded
+    std::optional<std::size_t> register_custom_texture_file(const str& path) {
+        for (std::size_t id = 0; id < ui_config::body_textures.size(); id++) {
+            const auto& visual = ui_config::body_textures[id];
+            // Loaded or still loading: reuse; a failed entry is retried as a new one
+            if (visual.texture_path == path && !visual.failed) return id;
+        }
 
-    const std::size_t id = ui_config::body_textures.size();
-    ui_config::body_textures.push_back(PlanetVisual{.texture_path = path}); // Placeholder: Drawn untextured until uploaded
+        // Cheap synchronous check, so a missing file still fails immediately (drop error, import warning)
+        if (!FileExists(path.c_str())) return std::nullopt;
+
+        const std::size_t id = ui_config::body_textures.size();
+        ui_config::body_textures.push_back(PlanetVisual{.texture_path = path}); // Placeholder: Drawn untextured until uploaded
 
 #ifdef __EMSCRIPTEN__
-    // Web: Synchronous (thread pool is sized for the simulation thread)
-    Image image = decode_texture(path);
-    ui_config::body_textures[id].upload_planet_visual(image);
-    UnloadImage(image);
-#else
-    // launch::async: Deferred would decode on the renderer thread at get()
-    pending_textures.push_back({.id = id, .decoded = std::async(std::launch::async, decode_texture, path)});
-#endif
-
-    return id;
-}
-
-void ui_helpers::poll_texture_uploads() {
-    // At most 1 upload per frame: An upload + mipmaps of a large image takes a noticeable moment
-    for (auto it = pending_textures.begin(); it != pending_textures.end(); ++it) {
-        if (it->decoded.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-
-        const Image image = it->decoded.get();
-        PlanetVisual& visual = ui_config::body_textures[it->id];
-        visual.upload_planet_visual(image); // Empty image: logs and stays unloaded
+        // Web: Synchronous (thread pool is sized for the simulation thread)
+        Image image = decode_texture(path);
+        ui_config::body_textures[id].upload_planet_visual(image);
         UnloadImage(image);
+#else
+        // launch::async: Deferred would decode on the renderer thread at get()
+        pending_textures.push_back({.id = id, .decoded = std::async(std::launch::async, decode_texture, path)});
+#endif
 
-        pending_textures.erase(it);
-        return;
+        return id;
     }
-}
 
-void ui_helpers::discard_pending_textures() {
-    // get() waits for running decodes; their images were never uploaded
-    for (auto& pending : pending_textures) {
-        UnloadImage(pending.decoded.get());
+    void poll_texture_uploads() {
+        // At most 1 upload per frame: An upload + mipmaps of a large image takes a noticeable moment
+        for (auto it = pending_textures.begin(); it != pending_textures.end(); ++it) {
+            if (it->decoded.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+
+            const Image image = it->decoded.get();
+            PlanetVisual& visual = ui_config::body_textures[it->id];
+            visual.upload_planet_visual(image); // Empty image: logs and stays unloaded
+            UnloadImage(image);
+
+            pending_textures.erase(it);
+            return;
+        }
     }
-    pending_textures.clear();
+
+    void discard_pending_textures() {
+        // get() waits for running decodes; their images were never uploaded
+        for (auto& pending : pending_textures) {
+            UnloadImage(pending.decoded.get());
+        }
+        pending_textures.clear();
+    }
 }

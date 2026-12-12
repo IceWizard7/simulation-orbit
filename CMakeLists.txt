@@ -1,7 +1,9 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28)
 project(simulation-orbit)
 
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(USE_SYSTEM_RAYLIB "Use an installed raylib package" OFF)
 option(REPRODUCE_RQ1_ROUNDING "Use the archived RQ1 scalar rounding (Clang only)" OFF)
@@ -9,7 +11,7 @@ if(REPRODUCE_RQ1_ROUNDING)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang)$")
         message(FATAL_ERROR "REPRODUCE_RQ1_ROUNDING requires Clang.")
     endif()
-    set_property(SOURCE src/simulation.cpp APPEND PROPERTY COMPILE_DEFINITIONS REPRODUCE_RQ1_ROUNDING)
+    set_property(SOURCE src/simulation.cppm APPEND PROPERTY COMPILE_DEFINITIONS REPRODUCE_RQ1_ROUNDING)
 endif()
 set(RAYLIB_VERSION 6.0)
 
@@ -116,25 +118,41 @@ target_link_libraries(rlimgui PUBLIC imgui raylib)
 
 add_executable(simulation-orbit
         src/main.cpp
-        src/utils.cpp
-        src/planet_visual.cpp
-        src/celestial_bodies.cpp
-        src/simulation.cpp
-        src/config.cpp
-        src/force_pairs.cpp
-        src/orbital_elements.cpp
-        src/hierarchy.cpp
-        src/time_units.cpp
+)
 
-        src/ui/2d.cpp
-        src/ui/3d.cpp
-        src/ui/imgui_helpers.cpp
-        src/ui/windows.cpp
-        src/ui/generic_helpers.cpp
-        src/ui/graphs.cpp
-        src/ui/loading.cpp
-        src/ui/ui.cpp
-        src/ui/state_io.cpp
+set_target_properties(simulation-orbit PROPERTIES
+        CXX_SCAN_FOR_MODULES ON
+)
+
+target_sources(simulation-orbit
+        PRIVATE
+        FILE_SET CXX_MODULES
+        FILES
+
+        src/vectors.cppm
+        src/utils.cppm
+        src/time_units.cppm
+        src/timer.cppm
+        src/ui/screen_utils.cppm
+        src/planet_visual.cppm
+        src/celestial_bodies.cppm
+        src/simulation.cppm
+        src/config.cppm
+        src/hierarchy.cppm
+        src/orbital_elements.cppm
+        src/force_pairs.cppm
+        src/graph_history.cppm
+
+        src/ui/ui.cppm
+        src/ui/shared.cppm
+        src/ui/render_2d.cppm
+        src/ui/render_3d.cppm
+        src/ui/imgui_helpers.cppm
+        src/ui/windows.cppm
+        src/ui/generic_helpers.cppm
+        src/ui/graphs.cppm
+        src/ui/loading.cppm
+        src/ui/state_io.cppm
 )
 
 # Emscripten specific definitions

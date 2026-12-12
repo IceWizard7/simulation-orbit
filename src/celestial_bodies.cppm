@@ -1,0 +1,167 @@
+module;
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <raylib.h>
+
+export module orbit.celestial_bodies;
+
+import orbit.vectors;
+import orbit.utils;
+
+// Only used for config.cpp setup
+export inline constexpr std::size_t NUM_CATALOG_BODIES = 38;
+export inline constexpr std::size_t NUM_CATALOG_PLANETS = 9; // Sun + 8 planets, indices 0-8
+export inline constexpr std::size_t NUM_DWARF_PLANETS = 1; // Amount of dwarf planets
+
+// Increases RAM usage
+export inline constexpr std::size_t MAX_CUSTOM_BODIES = 64 - NUM_CATALOG_BODIES;
+export inline constexpr std::size_t NUM_CELESTIAL_BODIES = NUM_CATALOG_BODIES + MAX_CUSTOM_BODIES;
+
+export constexpr double GRAVITATIONAL_CONSTANT = 6.6743e-11; // m^3 / (kg * s^2) // TODO: Make this changeable
+
+export struct CelestialBodyInit {
+    str name;
+    const Vec3& position;
+    const Vec3& velocity;
+    double gravitational_mass;
+    double physical_radius_m;
+    float radius_2d;
+    float radius_3d;
+    const Color color;
+    const std::optional<str>& texture_path = std::nullopt;
+    double j2 = 0.0;
+    double equatorial_radius = 0.0;
+    Vec3 pole_axis = {};
+};
+
+export struct CelestialBodies {
+    // Position
+    alignas(16) double pos_x[NUM_CELESTIAL_BODIES]{};
+    alignas(16) double pos_y[NUM_CELESTIAL_BODIES]{};
+    alignas(16) double pos_z[NUM_CELESTIAL_BODIES]{};
+
+    // Velocity
+    alignas(16) double vel_x[NUM_CELESTIAL_BODIES]{};
+    alignas(16) double vel_y[NUM_CELESTIAL_BODIES]{};
+    alignas(16) double vel_z[NUM_CELESTIAL_BODIES]{};
+
+    double physical_radius_m[NUM_CELESTIAL_BODIES]{};
+    bool enabled[NUM_CELESTIAL_BODIES]{};
+    bool rendering_visible[NUM_CELESTIAL_BODIES]{};
+
+    double original_gravitational_masses[NUM_CELESTIAL_BODIES]{}; // immutable GM
+    double gravitational_masses[NUM_CELESTIAL_BODIES]{}; // effective GM; combined system GM in planet-systems mode
+    str names[NUM_CELESTIAL_BODIES]{};
+
+    float draw_radii_2d[NUM_CELESTIAL_BODIES]{};
+    float draw_radii_3d[NUM_CELESTIAL_BODIES]{};
+    Color colors[NUM_CELESTIAL_BODIES]{};
+
+    std::optional<std::size_t> texture_ids[NUM_CELESTIAL_BODIES]{};
+    std::optional<str> catalog_texture_paths[NUM_CATALOG_BODIES]{};
+
+    std::uint64_t body_ids[NUM_CELESTIAL_BODIES]{};
+    std::uint64_t next_body_id = NUM_CATALOG_BODIES; // Never restored, so IDs stay unique across restores
+
+    // Oblateness (zonal J2) parameters. 0 -> spherical point masses (ex. sun, moons, Pluto)
+    // set for oblate planets so their satellites feel the equatorial-bulge perturbation.
+    double j2[NUM_CELESTIAL_BODIES]{}; // dimensionless second zonal harmonic
+    double equatorial_radii[NUM_CELESTIAL_BODIES]{}; // meters, reference radius for the J2 term
+    Vec3 pole_axes[NUM_CELESTIAL_BODIES]{}; // unit spin axis in the simulation's J2000 ecliptic frame
+
+
+    explicit CelestialBodies(const std::array<CelestialBodyInit, NUM_CATALOG_BODIES>& bodies) {
+        for (std::size_t i = 0; i < NUM_CATALOG_BODIES; i++) {
+            original_gravitational_masses[i] = bodies[i].gravitational_mass;
+            gravitational_masses[i] = bodies[i].gravitational_mass;
+            names[i] = bodies[i].name;
+
+            body_ids[i] = i; // Catalog ID = catalog index; Custom bodies continue at NUM_CATALOG_BODIES (next_body_id)
+
+            pos_x[i] = bodies[i].position.x;
+            pos_y[i] = bodies[i].position.y;
+            pos_z[i] = bodies[i].position.z;
+
+            vel_x[i] = bodies[i].velocity.x;
+            vel_y[i] = bodies[i].velocity.y;
+            vel_z[i] = bodies[i].velocity.z;
+
+            physical_radius_m[i] = bodies[i].physical_radius_m;
+
+            draw_radii_2d[i] = bodies[i].radius_2d;
+            draw_radii_3d[i] = bodies[i].radius_3d;
+            colors[i] = bodies[i].color;
+
+            enabled[i] = true;
+            rendering_visible[i] = true;
+
+            j2[i] = bodies[i].j2;
+            equatorial_radii[i] = bodies[i].equatorial_radius;
+            pole_axes[i] = bodies[i].pole_axis;
+
+            catalog_texture_paths[i] = bodies[i].texture_path;
+        }
+    }
+
+    [[nodiscard]] Vec3 position(const std::size_t i) const {
+        return {pos_x[i], pos_y[i], pos_z[i]};
+    }
+
+    [[nodiscard]] Vec3 velocity(const std::size_t i) const {
+        return {vel_x[i], vel_y[i], vel_z[i]};
+    }
+
+    void set_position(const std::size_t i, const Vec3& position) {
+        pos_x[i] = position.x;
+        pos_y[i] = position.y;
+        pos_z[i] = position.z;
+    }
+
+    void set_velocity(const std::size_t i, const Vec3& velocity) {
+        vel_x[i] = velocity.x;
+        vel_y[i] = velocity.y;
+        vel_z[i] = velocity.z;
+    }
+
+    [[nodiscard]] double distance_to(const std::size_t i, const std::size_t to) const {
+        return (position(i) - position(to)).length();
+    }
+
+    [[nodiscard]] double get_mass(const std::size_t i) const {
+        return gravitational_masses[i] / GRAVITATIONAL_CONSTANT;
+    }
+
+    // J2 acceleration generated by this body at a target point
+    // The direction must be a unit vector from this body's center to the target.
+    [[nodiscard]] Vec3 j2_acceleration_at(
+        const std::size_t i,
+        const Vec3& source_to_target_direction,
+        const double distance
+    ) const {
+        // Oblateness (zonal J2) perturbation from a non-spherical source
+        // Ex. an oblate planet acting on its moons
+        // The term falls off as 1/r^4, so it is only meaningful for close satellites and is automatically negligible for distant bodies
+        // Vector form with spin axis k and r_hat from this source to the target:
+        // a_J2 = -1.5 * J2 * GM * R_eq^2 / r^4 * [ (1 - 5*u^2) r_hat + 2*u*k ],  u = r_hat . k
+        // Derivation: a = -grad(U) of the quadrupole-truncated external potential
+        // U(r) = -GM/r * [ 1 - J2 (R_eq/r)^2 * P2(u) ],  P2(u) = (3*u^2 - 1)/2,
+        // where u = cos(colatitude) = r_hat . k.
+
+        // Sources:
+        // Murray & Dermott, "Solar System Dynamics" (1999) sec. 6.11 (planetary oblateness / J2)
+        // Montenbruck & Gill, "Satellite Orbits" (2000) sec. 3.2
+        // Vallado, "Fundamentals of Astrodynamics and Applications" (4th ed.) sec. 8.6.4.
+
+        // Sanity check, equatorial plane (u=0): a_J2 = -1.5*J2*GM*R_eq^2/r^4 * r_hat,
+        // i.e. extra inward pull -> prograde apsidal precession, as expected.
+        if (j2[i] == 0.0) return {};
+
+        const double u = source_to_target_direction.dot(pole_axes[i]);
+        const double coefficient = -1.5 * j2[i] * gravitational_masses[i] * equatorial_radii[i] * equatorial_radii[i]
+                                   / (distance * distance * distance * distance);
+        return (source_to_target_direction * (1.0 - 5.0 * u * u) + pole_axes[i] * (2.0 * u)) * coefficient;
+    }
+};

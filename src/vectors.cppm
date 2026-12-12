@@ -1,11 +1,13 @@
-#pragma once
+module;
 
 #include <cmath>
 #include <format>
 
-#include "utils.hpp"
+export module orbit.vectors;
 
-class Vec2 {
+import orbit.utils;
+
+export class Vec2 {
 public:
     double x = 0.0;
     double y = 0.0;
@@ -17,7 +19,7 @@ public:
 };
 
 
-class Vec3 {
+export class Vec3 {
 public:
     double x = 0.0;
     double y = 0.0;

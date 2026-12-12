@@ -1,21 +1,29 @@
-#include "ui.hpp"
+module;
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <imgui.h>
-#include <memory>
-#include <mutex>
 #include <optional>
 #include <raylib.h>
 #include <rlImGui.h>
-
-#include "screen_utils.hpp"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <imgui_internal.h>
 #endif
+
+export module orbit.ui;
+
+export import orbit.ui.shared;
+export import orbit.ui.generic_helpers;
+export import orbit.ui.render_2d;
+export import orbit.ui.render_3d;
+export import orbit.ui.graphs;
+export import orbit.ui.loading;
+import orbit.ui.state_io;
+import orbit.simulation;
+import orbit.ui.windows;
 
 namespace {
 #ifdef __EMSCRIPTEN__
@@ -170,14 +178,94 @@ namespace {
 
         return false;
     }
+
+    // Cursor on the placement plane (snapshot-relative meters); z = ghost z
+    std::optional<Vec3> cursor_placement_point(const ui_data::RenderSnapshot& snap) {
+        const auto ghost = ui_helpers::create_ghost_preview_position(snap);
+        if (!ghost) return std::nullopt; // Window closed, no origin, reference missing
+
+        if (ui_config::view_3d) {
+            // Ray-plane intersection with the horizontal plane through the ghost
+            return ui_helpers::cursor_on_plane_3d(snap, ui_helpers::make_camera_3d(), ghost->z);
+        }
+
+        // 2D: the screen is the x/y plane; z is not visible, so keep the ghost's z
+        const Vec2 p = screen_to_meters(GetMousePosition(), ui_config::get_2d_offset(snap));
+        return Vec3{p.x, p.y, ghost->z};
+    }
+
+    void handle_placement_input(const ui_data::RenderSnapshot& snap) {
+        using enum ui_config::BodyPlacementState;
+        auto& state = ui_config::body_placement_state;
+
+        if (state == idle) {
+            // Press on the ghost: Drag its velocity directly (position stays)
+            const bool on_ghost = ui_config::view_3d ? ui_helpers::mouse_on_create_ghost_3d(snap, ui_helpers::make_camera_3d()) : mouse_on_create_ghost_2d(snap);
+
+            if (ui_config::show_create_body && IsWindowFocused() && !ImGui::GetIO().WantCaptureMouse && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && on_ghost) {
+                ui_config::body_placement_backup = ui_config::create_body_draft; // Escape restores the old velocity
+                ui_config::placement_press_px = GetMousePosition();
+                state = dragging;
+            }
+
+            return;
+        }
+
+        // Leaving 2D, closing the window or losing focus ends placement
+        if (!ui_config::show_create_body || !IsWindowFocused()) {
+            ui_helpers::cancel_placement();
+            return;
+        }
+        if (!ui_config::escape_consumed && !ImGui::GetIO().WantCaptureKeyboard && IsKeyPressed(KEY_ESCAPE)) {
+            ui_config::escape_consumed = true;
+            ui_helpers::cancel_placement();
+            return;
+        }
+
+        const auto [mx, my] = GetMousePosition();
+        const auto point = cursor_placement_point(snap);
+        const bool in_viewport = ui_config::view_3d || // In 3D the entire window is the scene; don't check viewport
+                                 (config::WINDOW_MARGIN <= mx && mx <= static_cast<float>(GetScreenWidth()) - config::WINDOW_MARGIN && config::WINDOW_MARGIN <= my && my <= static_cast<float>(GetScreenHeight()) - config::WINDOW_MARGIN);
+
+        if (state == armed) {
+            if (!ImGui::GetIO().WantCaptureMouse && in_viewport && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                if (point && ui_helpers::set_draft_xy_from_snapshot_point(snap, {point->x, point->y})) {
+                    ui_config::placement_press_px = {.x = mx, .y = my};
+                    state = dragging;
+                }
+            }
+            return;
+        }
+
+        // Dragging
+        auto& draft = ui_config::create_body_draft;
+        const float dx = mx - ui_config::placement_press_px.x;
+        const float dy = my - ui_config::placement_press_px.y;
+        const bool is_drag = dx * dx + dy * dy > 4.0f * 4.0f; // Under 4 px: a plain click
+
+        if (is_drag && point) {
+            // Measured from the ghost's current position: It moves with the reference while the sim runs
+            if (const auto anchor = ui_helpers::create_ghost_preview_position(snap)) {
+                const double tau = ui_helpers::placement_tau(snap);
+                draft.velocity.x = (point->x - anchor->x) / tau;
+                draft.velocity.y = (point->y - anchor->y) / tau;
+            }
+        } else {
+            // Click only: Keep the previous velocity
+            draft.velocity.x = ui_config::body_placement_backup.velocity.x;
+            draft.velocity.y = ui_config::body_placement_backup.velocity.y;
+        }
+
+        // Release: Done, values stay in the draft
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) state = idle;
+    }
 }
 
-void ui_helpers::UpdateDrawFrame() {
-    std::shared_ptr<const ui_data::RenderSnapshot> unsure_snap;
-    {
-        std::lock_guard lock(config::snapshot_lock);
-        unsure_snap = config::latest_snapshot;
-    }
+export void UpdateDrawFrame() {
+    using namespace ui_data;
+    using namespace ui_helpers;
+
+    const auto unsure_snap = simulation::latest_snapshot();
 
     if (!unsure_snap) {
         // In practice snap is never null; main.cpp publishes before the loop
@@ -189,7 +277,7 @@ void ui_helpers::UpdateDrawFrame() {
         return;
     }
 
-    const ui_data::RenderSnapshot& snap = *unsure_snap;
+    const RenderSnapshot& snap = *unsure_snap;
 
 #ifdef __EMSCRIPTEN__
     // Web keyboard inputs on touch-only displays
@@ -306,7 +394,7 @@ void ui_helpers::UpdateDrawFrame() {
         if (selected_body_i) {
             if (config::is_planet_info_selected(*selected_body_i)) {
                 config::unhighlight_planet_info(*selected_body_i);
-                ui_data::was_open[*selected_body_i] = false;
+                was_open[*selected_body_i] = false;
             } else {
                 config::highlight_planet_info(*selected_body_i);
             }
@@ -320,7 +408,7 @@ void ui_helpers::UpdateDrawFrame() {
         reset_view();
     }
 
-    if (!ImGui::GetIO().WantCaptureKeyboard && !ui_data::get_step_progress().busy && IsKeyPressed(config::KEY_RESUME_AND_PAUSE)) {
+    if (!ImGui::GetIO().WantCaptureKeyboard && !get_step_progress().busy && IsKeyPressed(config::KEY_RESUME_AND_PAUSE)) {
         if (config::timer.is_running()) {
             config::timer.pause();
 

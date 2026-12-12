@@ -6,12 +6,12 @@
 #include <rlImGui.h>
 #include <thread>
 
-#include "celestial_bodies.hpp"
-#include "config.hpp"
-#include "force_pairs.hpp"
-#include "planet_visual.hpp"
-#include "simulation.hpp"
-#include "ui.hpp"
+import orbit.ui;
+import orbit.celestial_bodies;
+import orbit.config;
+import orbit.force_pairs;
+import orbit.planet_visual;
+import orbit.simulation;
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -43,7 +43,7 @@ namespace {
     void web_frame() {
         static std::jthread cpu_thread;
         if (cpu_thread.joinable()) {
-            ui_helpers::UpdateDrawFrame();
+            UpdateDrawFrame();
         } else if (ui_helpers::draw_web_loading_frame()) {
             cpu_thread = start_simulation_thread();
         }
@@ -153,7 +153,7 @@ int main(const int argc, char* argv[]) {
 #endif
     }
 
-    ui_helpers::register_catalog_textures();
+    ui_helpers::register_catalog_textures(simulation::celestial_bodies);
 
     // Save initial checkpoint (0)
     simulation::save_checkpoint();
@@ -210,7 +210,7 @@ int main(const int argc, char* argv[]) {
     if (ui_helpers::load_resources_with_progress()) {
         auto cpu_thread = start_simulation_thread();
         while (!WindowShouldClose()) {
-            ui_helpers::UpdateDrawFrame();
+            UpdateDrawFrame();
         }
 
         cpu_thread.request_stop();

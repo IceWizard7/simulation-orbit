@@ -1,19 +1,20 @@
-#pragma once
+module;
 
-#include <array>
-#include <concepts>
+#include <array>  // IWYU pragma: keep
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
-#include <span>
-#include <vector>
+#include <span>  // IWYU pragma: keep
+#include <vector>  // IWYU pragma: keep
 
-#include "config.hpp"
-#include "hierarchy.hpp"
-#include "utils.hpp"
-#include "vectors.hpp"
+export module orbit.graph_history;
 
-struct GraphSample {
+import orbit.celestial_bodies;
+import orbit.hierarchy;
+import orbit.utils;
+import orbit.vectors;
+
+export struct GraphSample {
     step_t step = 0;
     bool starts_segment = false;
 
@@ -29,7 +30,7 @@ struct GraphSample {
     // NO_BODY_ID for disabled slots; Slots get reused, IDs never
 };
 
-class GraphHistory {
+export class GraphHistory {
     mutable std::mutex mtx;
     std::vector<GraphSample> samples;
     step_t every_steps = 1;
