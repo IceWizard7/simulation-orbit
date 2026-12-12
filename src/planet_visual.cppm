@@ -3,7 +3,6 @@ module;
 #include <optional>  // IWYU pragma: keep
 #include <raylib.h>
 #include <cmath>
-#include <raylib.h> // TODO: CAN WE DELETE?
 
 export module orbit.planet_visual;
 

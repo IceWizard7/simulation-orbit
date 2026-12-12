@@ -126,8 +126,8 @@ hardcoded_gm: dict[int, float] = {
     802: 2.07e9,                      # Nereid ≈ 3.1e19 kg * G
 }
 
-# Exact original GM values used by src/simulation.cpp. Offline CSV-to-CSV
-# barycentre analysis needs these weights without making a Horizons request.
+# Exact original GM values used by src/simulation.cppm
+# Offline CSV-to-CSV barycentre analysis needs these weights without making a Horizons request.
 body_gravitational_mass: dict[str, float] = {
     "Sun": 1.3271244004193937e20,
     "Mercury": 22031868550000.0,
