@@ -110,6 +110,9 @@ cmake -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release -G Ninja
 cmake --build cmake-build-release --parallel
 ```
 
+On macOS, Apple clang cannot scan modules; point CMake at Homebrew LLVM by adding
+`-DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++` to the configure command.
+
 To use an installed raylib 6.0 or newer with its CMake package configuration instead:
 
 ```bash
