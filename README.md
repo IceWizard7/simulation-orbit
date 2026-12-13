@@ -2,7 +2,7 @@
   <h3 align="center">Orbit simulation</h3>
 
   <p align="center">
-    C++20 & raylib N-body simulator, developed for a research project
+    C++23 & raylib N-body simulator, developed for a research project
     <br />
     <br />
     <a href="#1-features">Features</a> •
@@ -92,8 +92,8 @@ settings will accompany the completed research project.
 
 C++ Simulator:
 
-- CMake 3.28 or newer and Ninja 1.11 or newer
-- A C++20 toolchain with `std::format` and CMake-compatible module dependency scanning. For Clang, install the matching `clang-scan-deps`. On macOS, use Homebrew LLVM.
+- CMake 3.30 or newer and Ninja 1.11 or newer
+- A C++23 toolchain with `std::format` and CMake-compatible module dependency scanning. For Clang, install the matching `clang-scan-deps`. On macOS, use Homebrew LLVM.
 - OpenGL (`--headless` does not open a window, but still builds and links raylib/OpenGL dependencies)
 
 Analyze script (`analyze.py`):
@@ -112,6 +112,8 @@ cmake --build cmake-build-release --parallel
 
 On macOS, Apple clang cannot scan modules; point CMake at Homebrew LLVM by adding
 `-DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++` to the configure command.
+If configuring fails because CMake cannot find the `std` module for `import std`, also add
+`-DCMAKE_CXX_STDLIB_MODULES_JSON=$(brew --prefix llvm)/lib/c++/libc++.modules.json`.
 
 To use an installed raylib 6.0 or newer with its CMake package configuration instead:
 

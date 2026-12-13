@@ -1,12 +1,6 @@
-module;
-
-#include <array>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include <format>
-
 export module orbit.time_units;
+
+import std;
 
 import orbit.utils;
 import orbit.config;

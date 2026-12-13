@@ -16,6 +16,8 @@ module;
 
 export module orbit.ui.generic_helpers;
 
+import std;
+
 import orbit.celestial_bodies;
 import orbit.orbital_elements;
 import orbit.ui.shared;

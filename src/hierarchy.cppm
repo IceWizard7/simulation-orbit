@@ -1,17 +1,6 @@
-module;
-
-#include <algorithm>
-#include <array>  // IWYU pragma: keep
-#include <cstddef>
-#include <functional>
-#include <limits>  // IWYU pragma: keep
-#include <optional>
-#include <ranges>  // IWYU pragma: keep
-#include <set>  // IWYU pragma: keep
-#include <span>  // IWYU pragma: keep
-#include <vector>  // IWYU pragma: keep
-
 export module orbit.hierarchy;
+
+import std;
 
 import orbit.celestial_bodies;
 import orbit.orbital_elements;

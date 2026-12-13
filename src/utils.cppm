@@ -1,14 +1,6 @@
-module;
-
-#include <atomic>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <format>
-#include <string>
-#include <string_view>
-
 export module orbit.utils;
+
+import std;
 
 export using step_t = std::uint64_t; // Step counts and indices: 64-bit on every platform (size_t is 32-bit on wasm32)
 export using str = std::string;

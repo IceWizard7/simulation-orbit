@@ -1,26 +1,12 @@
 module;
 
-#include <algorithm>
-#include <array>
-#include <cfloat>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <format>
 #include <imgui.h>
 #include <implot.h>
-#include <iterator>
-#include <limits>
-#include <numbers>
-#include <optional>
 #include <raylib.h>
-#include <span>  // IWYU pragma: keep
-#include <unordered_map>  // IWYU pragma: keep
-#include <utility>
-#include <vector>  // IWYU pragma: keep
 
 export module orbit.ui.graphs;
+
+import std;
 
 import orbit.ui.shared;
 import orbit.celestial_bodies;

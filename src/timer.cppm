@@ -1,9 +1,6 @@
-module;
-
-#include <chrono>
-#include <mutex>
-
 export module orbit.timer;
+
+import std;
 
 export class PausableTimer {
     using Clock = std::chrono::steady_clock;

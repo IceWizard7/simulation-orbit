@@ -1,10 +1,7 @@
-#include <cstddef>
 #include <imgui.h>
 #include <implot.h>
-#include <iostream>
 #include <raylib.h>
 #include <rlImGui.h>
-#include <thread>
 
 import orbit.ui;
 import orbit.celestial_bodies;
@@ -13,11 +10,10 @@ import orbit.force_pairs;
 import orbit.planet_visual;
 import orbit.simulation;
 
+import std;
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-#include <atomic>
-#include <format>
-#include <fstream>
 #endif
 
 namespace {

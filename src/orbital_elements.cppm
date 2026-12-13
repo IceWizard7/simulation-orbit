@@ -1,14 +1,6 @@
-module;
-
-#include <algorithm>
-#include <cmath>
-#include <cstddef>
-#include <limits>
-#include <numbers>
-#include <optional>
-#include <vector>  // IWYU pragma: keep
-
 export module orbit.orbital_elements;
+
+import std;
 
 import orbit.vectors;
 import orbit.config;

@@ -1,28 +1,6 @@
 module;
 
-#include <algorithm>
-#include <array>
-#include <chrono>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <deque>
-#include <format>
-#include <fstream>
-#include <iosfwd>
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <mutex>
-#include <numbers>
-#include <optional>
-#include <queue>  // IWYU pragma: keep
 #include <raylib.h>
-#include <stop_token>
-#include <thread>
-#include <utility>
-#include <variant>
-#include <vector>
 
 #include "definitions.hpp"
 
@@ -35,6 +13,8 @@ module;
 #endif
 
 export module orbit.simulation;
+
+import std;
 
 import orbit.celestial_bodies;
 import orbit.config;

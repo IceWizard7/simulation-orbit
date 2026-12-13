@@ -1,13 +1,6 @@
-module;
-
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <optional>
-#include <span>  // IWYU pragma: keep
-#include <vector>  // IWYU pragma: keep
-
 export module orbit.force_pairs;
+
+import std;
 
 import orbit.celestial_bodies;
 import orbit.config;

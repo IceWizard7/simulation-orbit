@@ -1,13 +1,6 @@
-module;
-
-#include <array>  // IWYU pragma: keep
-#include <cstddef>
-#include <cstdint>
-#include <mutex>
-#include <span>  // IWYU pragma: keep
-#include <vector>  // IWYU pragma: keep
-
 export module orbit.graph_history;
+
+import std;
 
 import orbit.celestial_bodies;
 import orbit.hierarchy;

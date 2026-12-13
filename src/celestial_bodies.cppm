@@ -1,12 +1,10 @@
 module;
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <optional>
 #include <raylib.h>
 
 export module orbit.celestial_bodies;
+
+import std;
 
 import orbit.vectors;
 import orbit.utils;

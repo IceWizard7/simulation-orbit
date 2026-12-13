@@ -1,18 +1,12 @@
 module;
 
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <iostream>
-#include <optional>
 #include <raylib.h>
 #include <raymath.h>
 #include <rlgl.h>
-#include <vector>  // IWYU pragma: keep
 
 export module orbit.ui.render_3d;
+
+import std;
 
 import orbit.ui.shared;
 import orbit.celestial_bodies;

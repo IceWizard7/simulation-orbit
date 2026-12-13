@@ -1,10 +1,10 @@
 module;
 
-#include <algorithm>
-#include <cmath>
 #include <raylib.h>
 
 export module orbit.ui.screen_utils;
+
+import std;
 
 import orbit.vectors;
 import orbit.config;

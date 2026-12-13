@@ -1,17 +1,6 @@
 module;
 
-#include <algorithm>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <filesystem>  // IWYU pragma: keep
-#include <format>
-#include <functional>
-#include <future>
-#include <iostream>
-#include <optional>
 #include <raylib.h>
-#include <vector>  // IWYU pragma: keep
 
 #ifdef __EMSCRIPTEN__
 #include <cstring>
@@ -21,6 +10,8 @@ module;
 #endif
 
 export module orbit.ui.loading;
+
+import std;
 
 import orbit.ui.shared;
 import orbit.celestial_bodies;

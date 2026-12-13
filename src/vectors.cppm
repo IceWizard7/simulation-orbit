@@ -1,9 +1,6 @@
-module;
-
-#include <cmath>
-#include <format>
-
 export module orbit.vectors;
+
+import std;
 
 import orbit.utils;
 
@@ -67,7 +64,7 @@ public:
     }
 
     [[nodiscard]] inline double length() const {
-        return sqrt(x * x + y * y + z * z);
+        return std::sqrt(x * x + y * y + z * z);
     }
 
     [[nodiscard]] inline double dot(const Vec3& v) const {

@@ -1,30 +1,13 @@
 module;
 
-#include <algorithm>
-#include <cfloat>
-#include <charconv>
-#include <chrono>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <ctime>
-#include <format>
 #include <imgui.h>
-#include <iterator>
-#include <limits>
-#include <numbers>
-#include <optional>
 #include <raylib.h>
-#include <span>
-#include <string>
-#include <system_error>
-#include <utility>
-#include <vector>  // IWYU pragma: keep
 #include <misc/cpp/imgui_stdlib.h>
 #include <rlImGui.h>
 
 export module orbit.ui.windows;
+
+import std;
 
 import orbit.ui.shared;
 import orbit.celestial_bodies;

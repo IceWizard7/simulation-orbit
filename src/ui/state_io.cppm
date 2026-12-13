@@ -1,15 +1,6 @@
 module;
 
-#include <array>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <format>
-#include <optional>
 #include <raylib.h>
-#include <string>
-#include <utility>
-#include <variant>
 #include <nlohmann/json.hpp>
 
 #ifdef __EMSCRIPTEN__
@@ -18,6 +9,8 @@ module;
 #endif
 
 export module orbit.ui.state_io;
+
+import std;
 
 import orbit.ui.shared;
 import orbit.celestial_bodies;

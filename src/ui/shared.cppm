@@ -1,13 +1,6 @@
 module;
 
-#include <algorithm>
-#include <array>  // IWYU pragma: keep
-#include <chrono>  // IWYU pragma: keep
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
 #include <imgui.h>
-#include <optional>
 #include <raylib.h>
 
 #ifdef __EMSCRIPTEN__
@@ -15,6 +8,8 @@ module;
 #endif
 
 export module orbit.ui.shared;
+
+import std;
 
 export import orbit.config;
 export import orbit.utils;

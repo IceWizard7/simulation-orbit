@@ -1,7 +1,22 @@
 cmake_minimum_required(VERSION 3.28)
+
+# Enable experimental `import std` module support
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.5")
+    # No experimental gate needed
+elseif(CMAKE_VERSION VERSION_GREATER_EQUAL "4.4")
+    set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD
+            "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
+elseif(CMAKE_VERSION VERSION_GREATER_EQUAL "4.3")
+    set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD
+            "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
+else()
+    set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD
+            "d0edc3af-4c50-42ea-a356-e2862fe7a444")
+endif()
+
 project(simulation-orbit)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
@@ -122,6 +137,7 @@ add_executable(simulation-orbit
 
 set_target_properties(simulation-orbit PROPERTIES
         CXX_SCAN_FOR_MODULES ON
+        CXX_MODULE_STD ON
 )
 
 target_sources(simulation-orbit
@@ -129,6 +145,7 @@ target_sources(simulation-orbit
         FILE_SET CXX_MODULES
         FILES
 
+        # Main sources
         src/vectors.cppm
         src/utils.cppm
         src/time_units.cppm
@@ -143,6 +160,7 @@ target_sources(simulation-orbit
         src/force_pairs.cppm
         src/graph_history.cppm
 
+        # UI
         src/ui/ui.cppm
         src/ui/shared.cppm
         src/ui/render_2d.cppm

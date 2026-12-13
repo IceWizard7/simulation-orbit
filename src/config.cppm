@@ -1,29 +1,14 @@
 module;
 
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cctype>
-#include <cerrno>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <filesystem>
-#include <format>
 #include <imgui.h>
-#include <iostream>
-#include <limits>
-#include <memory>
-#include <mutex>
-#include <optional>
 #include <raylib.h>
-#include <set>  // IWYU pragma: keep
-#include <vector>  // IWYU pragma: keep
+#include <system_error>
 
 #include "definitions.hpp"
 
 export module orbit.config;
+
+import std;
 
 import orbit.celestial_bodies;
 import orbit.timer;

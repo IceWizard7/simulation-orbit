@@ -1,10 +1,10 @@
 module;
 
-#include <optional>  // IWYU pragma: keep
 #include <raylib.h>
-#include <cmath>
 
 export module orbit.planet_visual;
+
+import std;
 
 import orbit.utils;
 
@@ -24,15 +24,15 @@ export Mesh make_equirectangular_sphere_mesh(const float radius, const int rings
     for (int row = 0; row <= rings; ++row) {
         const float v = static_cast<float>(row) / static_cast<float>(rings);
         const float phi = v * PI;
-        const float sin_phi = sinf(phi);
-        const float cos_phi = cosf(phi);
+        const float sin_phi = std::sinf(phi);
+        const float cos_phi = std::cosf(phi);
 
         for (int col = 0; col <= slices; ++col) {
             const float u = static_cast<float>(col) / static_cast<float>(slices);
             const float theta = (u - 0.5f) * 2.0f * PI;
-            const float nx = sin_phi * cosf(theta);
+            const float nx = sin_phi * std::cosf(theta);
             const float ny = cos_phi;
-            const float nz = -sin_phi * sinf(theta);
+            const float nz = -sin_phi * std::sinf(theta);
             const int vertex = row * columns + col;
 
             mesh.vertices[vertex * 3] = radius * nx;
