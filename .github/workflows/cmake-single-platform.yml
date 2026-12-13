@@ -22,7 +22,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Install raylib Linux dependencies and Clang 22 (apt.llvm.org)
+    - name: Install raylib Linux dependencies and Clang 23 (apt.llvm.org)
       run: |
         # Ubuntu's clang 20/22 crash on src/ui/shared.cppm (modules bug); clang 23 from apt.llvm.org works.
         sudo install -d -m 0755 /etc/apt/keyrings
