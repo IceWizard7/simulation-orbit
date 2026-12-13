@@ -324,7 +324,7 @@ python3 analyze.py compare-systems-csv reference.csv candidate.csv
 
 > [!IMPORTANT]
 > This project is being developed as part of an Austrian **Abschließende Arbeit** (ABA). The completed paper and final
-research results are expected to be made available around March 2028.
+> research results are expected to be made available around March 2028.
 
 ## 5. Attribution and licensing
 
