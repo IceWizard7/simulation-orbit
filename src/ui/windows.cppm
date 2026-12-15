@@ -1,5 +1,7 @@
 module;
 
+#include <cfloat>
+#include <ctime>
 #include <imgui.h>
 #include <raylib.h>
 #include <misc/cpp/imgui_stdlib.h>
