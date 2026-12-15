@@ -32,7 +32,7 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" install 7.0.0
           "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.0
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_MODULE_STD=ON
           cmake --build build-web -j "$(nproc)"
 
       - name: Assemble site
